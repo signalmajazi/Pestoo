@@ -87,6 +87,9 @@ fun DisguiseScreen(
         DisguiseType.CLOCK -> WorldClockScreen(secretCode, locale, onReveal)
         DisguiseType.CONVERTER -> ConverterScreen(secretCode, locale, onReveal)
         DisguiseType.BATTERY -> BatteryScreen(secretCode, locale, onReveal)
+        DisguiseType.COUNTDOWN -> CountdownScreen(secretCode, onReveal)
+        DisguiseType.DIALER -> DialerScreen(secretCode, onReveal)
+        DisguiseType.SCIENTIFIC -> ScientificCalculatorScreen(secretCode, onReveal)
         else -> CalculatorScreen(secretCode = secretCode, onReveal = onReveal)
     }
 }

@@ -23,6 +23,9 @@ fun GuideStepsText(type: DisguiseType) {
         DisguiseType.CLOCK -> strings.guideClockSteps
         DisguiseType.CONVERTER -> strings.guideConverterSteps
         DisguiseType.BATTERY -> strings.guideBatterySteps
+        DisguiseType.COUNTDOWN -> strings.guideCountdownSteps
+        DisguiseType.DIALER -> strings.guideDialerSteps
+        DisguiseType.SCIENTIFIC -> strings.guideScientificSteps
         DisguiseType.HIDDEN -> strings.guideHiddenSteps
     }
     Text(

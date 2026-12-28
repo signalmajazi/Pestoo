@@ -10,4 +10,7 @@
     <color name="icon_bg_clock">#E8F0FE</color>
     <color name="icon_bg_converter">#F3F7FF</color>
     <color name="icon_bg_battery">#EFF8F1</color>
+    <color name="icon_bg_countdown">#F3F1EA</color>
+    <color name="icon_bg_dialer">#E9F6EE</color>
+    <color name="icon_bg_scientific">#E6EBF2</color>
 </resources>

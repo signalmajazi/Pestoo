@@ -23,6 +23,7 @@ object LauncherIcons {
             "Vault", "Calculator", "Calendar", "Notes",
             "Flashlight", "Timer", "Game", "Clock",
             "Converter", "Battery", "Invisible",
+            "Countdown", "Dialer", "Scientific",
         )
 
     fun aliasFor(type: DisguiseType): String = when (type) {
@@ -36,6 +37,9 @@ object LauncherIcons {
         DisguiseType.CONVERTER -> "Converter"
         DisguiseType.BATTERY -> "Battery"
         DisguiseType.HIDDEN -> "Invisible"
+        DisguiseType.COUNTDOWN -> "Countdown"
+        DisguiseType.DIALER -> "Dialer"
+        DisguiseType.SCIENTIFIC -> "Scientific"
     }
 
     /** Applies the launcher entry that matches the current disguise state. */
