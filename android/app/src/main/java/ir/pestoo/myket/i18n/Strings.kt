@@ -333,6 +333,11 @@ interface Strings {
     val languageFa: String
     val languageEn: String
     val security: String
+    val settingsSectionDisguise: String
+    val settingsSectionPrivacy: String
+    val settingsSectionData: String
+    val settingsSectionShare: String
+    val settingsSectionApp: String
     val changePasscode: String
     val privacy: String
     val about: String
@@ -595,7 +600,7 @@ object Fa : Strings {
     override val aboutFeature4 = "قفل با پین، الگو یا اثر انگشت"
     override val aboutFeature5 = "ارسال فایل به کاربر دیگر با بستهٔ رمزشده"
     override val aboutFeature6 = "کاملاً آفلاین؛ برنامه هیچ دسترسی اینترنتی ندارد"
-    override val aboutCopyright = "© ۱۴۰۵ پستو — ساخته‌شده با عشق برای کاربران."
+    override val aboutCopyright = "© ۱۴۰۵ پستو"
     override val privacySectionData = "چه داده‌ای جمع می‌کنیم؟"
     override val privacySectionEncryption = "رمزنگاری"
     override val privacyEncryptionBody =
@@ -826,6 +831,11 @@ object Fa : Strings {
     override val languageFa = "فارسی"
     override val languageEn = "English"
     override val security = "امنیت"
+    override val settingsSectionDisguise = "استتار و ظاهر"
+    override val settingsSectionPrivacy = "حریم خصوصی و فایل‌ها"
+    override val settingsSectionData = "داده‌ها و پشتیبان"
+    override val settingsSectionShare = "امتیاز و دعوت"
+    override val settingsSectionApp = "برنامه"
     override val changePasscode = "تغییر رمز"
     override val privacy = "حریم خصوصی"
     override val about = "درباره"
@@ -1102,7 +1112,7 @@ object En : Strings {
     override val aboutFeature4 = "Lock with PIN, pattern or fingerprint"
     override val aboutFeature5 = "Send files to another person as an encrypted package"
     override val aboutFeature6 = "Fully offline; the app has no internet permission"
-    override val aboutCopyright = "© 2026 Pestoo — made with love for our users."
+    override val aboutCopyright = "© 2026 Pestoo"
     override val privacySectionData = "What data do we collect?"
     override val privacySectionEncryption = "Encryption"
     override val privacyEncryptionBody =
@@ -1333,6 +1343,11 @@ object En : Strings {
     override val languageFa = "فارسی"
     override val languageEn = "English"
     override val security = "Security"
+    override val settingsSectionDisguise = "Disguise and appearance"
+    override val settingsSectionPrivacy = "Privacy and files"
+    override val settingsSectionData = "Data and backup"
+    override val settingsSectionShare = "Rating and invite"
+    override val settingsSectionApp = "App"
     override val changePasscode = "Change passcode"
     override val privacy = "Privacy"
     override val about = "About"

@@ -2,6 +2,7 @@ package ir.pestoo.myket.ui.screens
 
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import ir.pestoo.myket.BuildConfig
+import ir.pestoo.myket.R
 import ir.pestoo.myket.crypto.BiometricGate
 import ir.pestoo.myket.data.AutoLockDelay
 import ir.pestoo.myket.data.DisguiseType
@@ -181,24 +183,44 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             SectionCard {
-                InfoRow(
-                    label = strings.storageUsed,
-                    value = "${strings.fileCount(vm.files.count { it.deletedAt == null })} · ${
-                        formatBytes(vm.storageSummary(), vm.locale == AppLocale.FA)
-                    }",
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsIcon(R.drawable.ic_settings_storage)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = strings.storageUsed,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = "${strings.fileCount(vm.files.count { it.deletedAt == null })} · ${
+                                formatBytes(vm.storageSummary(), vm.locale == AppLocale.FA)
+                            }",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                SettingsDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    SettingsIcon(R.drawable.ic_settings_language)
                     Text(
                         text = strings.language,
                         style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier.weight(1f),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,31 +268,19 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 }
             }
 
+            // --- Security ---
+            SettingsSectionTitle(strings.security)
             SectionCard {
-                // Fingerprint: only meaningful once the vault is unlocked, since
-                // the OS-gated key wraps the live data key.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(strings.methodFingerprint, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = if (vm.biometricEnabled) strings.disableBiometric else strings.enableBiometric,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = vm.biometricEnabled,
-                        onCheckedChange = { enable ->
-                            biometricError = null
-                            if (!enable) {
-                                vm.disableBiometric()
-                                return@Switch
-                            }
+                SettingsSwitchRow(
+                    iconRes = R.drawable.ic_settings_fingerprint,
+                    label = strings.methodFingerprint,
+                    hint = if (vm.biometricEnabled) strings.disableBiometric else strings.enableBiometric,
+                    checked = vm.biometricEnabled,
+                    onCheckedChange = { enable ->
+                        biometricError = null
+                        if (!enable) {
+                            vm.disableBiometric()
+                        } else {
                             val activity = context as? FragmentActivity
                             when {
                                 !vm.biometricAvailable() -> biometricError = strings.biometricUnavailable
@@ -290,224 +300,194 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                                     },
                                 )
                             }
-                        },
+                        }
+                    },
+                )
+                biometricError?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 50.dp, bottom = 8.dp),
                     )
                 }
-                biometricError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+
+                SettingsDivider()
+
+                // Auto-lock delay. Immediate is the default and the safe choice.
+                SettingsChoiceRow(
+                    iconRes = R.drawable.ic_settings_time,
+                    label = strings.autoLockDelay,
+                    hint = strings.autoLockHint,
+                ) {
+                    FilterChip(
+                        text = strings.autoLockImmediate,
+                        selected = vm.autoLockDelay == AutoLockDelay.IMMEDIATE,
+                        onClick = { vm.updateAutoLockDelay(AutoLockDelay.IMMEDIATE) },
+                    )
+                    FilterChip(
+                        text = strings.autoLock30,
+                        selected = vm.autoLockDelay == AutoLockDelay.THIRTY_SECONDS,
+                        onClick = { vm.updateAutoLockDelay(AutoLockDelay.THIRTY_SECONDS) },
+                    )
+                    FilterChip(
+                        text = strings.autoLock60,
+                        selected = vm.autoLockDelay == AutoLockDelay.ONE_MINUTE,
+                        onClick = { vm.updateAutoLockDelay(AutoLockDelay.ONE_MINUTE) },
+                    )
                 }
+
+                SettingsDivider()
 
                 // Lock method lives here so a PIN user can switch to a pattern
                 // (or back) without resetting the vault. The new secret is set
                 // in the same flow, because the old one is tied to its method.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                SettingsChoiceRow(
+                    iconRes = R.drawable.ic_settings_lock,
+                    label = strings.lockMethod,
                 ) {
-                    Text(
-                        text = strings.lockMethod,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                    FilterChip(
+                        text = strings.methodPin,
+                        selected = vm.lockMethod == LockMethod.PIN,
+                        onClick = {
+                            // Switching method needs a secret of the new
+                            // kind; flipping the setting alone would lock
+                            // the owner out, so it goes through the sheet.
+                            if (vm.lockMethod != LockMethod.PIN) {
+                                targetMethod = LockMethod.PIN
+                                passcodeSheet = true
+                            }
+                        },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            text = strings.methodPin,
-                            selected = vm.lockMethod == LockMethod.PIN,
-                            onClick = {
-                                // Switching method needs a secret of the new
-                                // kind; flipping the setting alone would lock
-                                // the owner out, so it goes through the sheet.
-                                if (vm.lockMethod != LockMethod.PIN) {
-                                    targetMethod = LockMethod.PIN
-                                    passcodeSheet = true
-                                }
-                            },
-                        )
-                        FilterChip(
-                            text = strings.methodPattern,
-                            selected = vm.lockMethod == LockMethod.PATTERN,
-                            onClick = {
-                                if (vm.lockMethod != LockMethod.PATTERN) {
-                                    targetMethod = LockMethod.PATTERN
-                                    passcodeSheet = true
-                                }
-                            },
-                        )
-                    }
+                    FilterChip(
+                        text = strings.methodPattern,
+                        selected = vm.lockMethod == LockMethod.PATTERN,
+                        onClick = {
+                            if (vm.lockMethod != LockMethod.PATTERN) {
+                                targetMethod = LockMethod.PATTERN
+                                passcodeSheet = true
+                            }
+                        },
+                    )
                 }
 
-                // Auto-lock delay. Immediate is the default and the safe choice.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = strings.autoLockDelay,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            text = strings.autoLockImmediate,
-                            selected = vm.autoLockDelay == AutoLockDelay.IMMEDIATE,
-                            onClick = { vm.updateAutoLockDelay(AutoLockDelay.IMMEDIATE) },
-                        )
-                        FilterChip(
-                            text = strings.autoLock30,
-                            selected = vm.autoLockDelay == AutoLockDelay.THIRTY_SECONDS,
-                            onClick = { vm.updateAutoLockDelay(AutoLockDelay.THIRTY_SECONDS) },
-                        )
-                        FilterChip(
-                            text = strings.autoLock60,
-                            selected = vm.autoLockDelay == AutoLockDelay.ONE_MINUTE,
-                            onClick = { vm.updateAutoLockDelay(AutoLockDelay.ONE_MINUTE) },
-                        )
-                    }
-                }
-                Text(
-                    text = strings.autoLockHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-
-                SettingsLink(strings.changePasscode) {
+                SettingsDivider()
+                SettingsLinkRow(R.drawable.ic_key, strings.changePasscode) {
                     targetMethod = null
                     passcodeSheet = true
                 }
-                SettingsLink(strings.recoveryTitle) { recoverySheet = true }
-                SettingsLink(strings.disguise) { disguiseSheet = true }
-                SettingsLink(strings.customIcon) { customIconOpen = true }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = strings.shareTargetTitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = strings.shareTargetHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = vm.shareTargetEnabled,
-                        onCheckedChange = { vm.updateShareTargetEnabled(it) },
-                    )
+                SettingsDivider()
+                SettingsLinkRow(R.drawable.ic_settings_recovery, strings.recoveryTitle) {
+                    recoverySheet = true
                 }
+                SettingsDivider()
+
+                // Shake-to-lock uses the accelerometer, which needs no permission.
+                SettingsSwitchRow(
+                    iconRes = R.drawable.ic_settings_shake,
+                    label = strings.shakeToLock,
+                    hint = strings.shakeToLockHint,
+                    checked = vm.shakeToLock,
+                    onCheckedChange = { vm.updateShakeToLock(it) },
+                )
+            }
+
+            // --- Disguise and appearance ---
+            SettingsSectionTitle(strings.settingsSectionDisguise)
+            SectionCard {
+                SettingsLinkRow(R.drawable.ic_settings_disguise, strings.disguise) {
+                    disguiseSheet = true
+                }
+                SettingsDivider()
+                SettingsLinkRow(R.drawable.ic_palette, strings.customIcon) {
+                    customIconOpen = true
+                }
+                SettingsDivider()
+
+                // Rotates the cover screen between the available disguises
+                // each time the vault locks, and swaps the launcher icon.
+                SettingsSwitchRow(
+                    iconRes = R.drawable.ic_settings_rotate,
+                    label = strings.rotationDisguise,
+                    hint = strings.rotationDisguiseHint,
+                    checked = vm.autoRotateDisguise,
+                    onCheckedChange = { vm.updateAutoRotateDisguise(it) },
+                )
+            }
+
+            // --- Privacy and files ---
+            SettingsSectionTitle(strings.settingsSectionPrivacy)
+            SectionCard {
+                SettingsSwitchRow(
+                    iconRes = R.drawable.ic_download,
+                    label = strings.shareTargetTitle,
+                    hint = strings.shareTargetHint,
+                    checked = vm.shareTargetEnabled,
+                    onCheckedChange = { vm.updateShareTargetEnabled(it) },
+                )
+                SettingsDivider()
 
                 // The same switch as in the vault, repeated here because a
                 // privacy setting nobody can find is a privacy setting nobody
                 // uses.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = strings.moveMode,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = strings.moveModeHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = vm.deleteOriginals,
-                        onCheckedChange = { vm.updateDeleteOriginals(it) },
-                    )
-                }
+                SettingsSwitchRow(
+                    iconRes = R.drawable.ic_archive,
+                    label = strings.moveMode,
+                    hint = strings.moveModeHint,
+                    checked = vm.deleteOriginals,
+                    onCheckedChange = { vm.updateDeleteOriginals(it) },
+                )
+                SettingsDivider()
 
-                SettingsLink(
-                    if (vm.screenshotsAllowed) {
-                        "${strings.screenshotAccess} · ${strings.screenshotActive}"
-                    } else {
-                        strings.screenshotAccess
-                    },
+                SettingsLinkRow(
+                    iconRes = R.drawable.ic_settings_screenshot,
+                    label = strings.screenshotAccess,
+                    subtitle = if (vm.screenshotsAllowed) strings.screenshotActive else null,
                 ) { screenshotSheet = true }
 
-                // Rotates the cover screen between the available disguises
-                // each time the vault locks, and swaps the launcher icon.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = strings.rotationDisguise,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = strings.rotationDisguiseHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = vm.autoRotateDisguise,
-                        onCheckedChange = { vm.updateAutoRotateDisguise(it) },
+                if (vm.screenshotsAllowed) {
+                    NoticeBox(
+                        strings.screenshotActiveBody(
+                            vm.screenshotsRemainingMinutes.coerceAtLeast(1).toInt(),
+                        ),
+                        warning = true,
                     )
+                    Spacer(Modifier.height(6.dp))
                 }
+            }
 
-                // Shake-to-lock uses the accelerometer, which needs no permission.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = strings.shakeToLock,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = strings.shakeToLockHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = vm.shakeToLock,
-                        onCheckedChange = { vm.updateShakeToLock(it) },
-                    )
+            // --- Data and backup ---
+            SettingsSectionTitle(strings.settingsSectionData)
+            SectionCard {
+                SettingsLinkRow(R.drawable.ic_settings_backup, strings.backupRestore) {
+                    backupSheet = true
                 }
-
-                SettingsLink(strings.backupRestore) { backupSheet = true }
-                SettingsLink(strings.privacy) { vm.openSettingsPanel(SettingsPanel.PRIVACY) }
-                SettingsLink(strings.about) { vm.openSettingsPanel(SettingsPanel.ABOUT) }
             }
 
             // Security log: timestamps of failed unlock attempts, never the
             // secrets themselves.
             SectionCard {
-                Text(
-                    text = strings.failedAttemptsTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Text(
-                    text = strings.failedAttemptsHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    SettingsIcon(R.drawable.ic_checklist)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = strings.failedAttemptsTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            text = strings.failedAttemptsHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
                 if (vm.failedAttempts.isEmpty()) {
                     Text(
                         text = strings.failedAttemptsEmpty,
@@ -526,55 +506,48 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 }
             }
 
-            // Growth: rate, invite, and a ready-made message for shared files.
+            // --- Rating and invites ---
+            SettingsSectionTitle(strings.settingsSectionShare)
             SectionCard {
-                Text(
-                    text = strings.inviteFriend,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Text(
-                    text = strings.rateAppHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton(
-                    text = strings.rateApp,
-                    onClick = { openStorePage(context) },
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = strings.inviteFriendHint,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton(
-                    text = strings.inviteFriend,
-                    onClick = { shareText(context, strings.inviteMessage) },
-                )
-                Spacer(Modifier.height(8.dp))
-                SecondaryButton(
-                    text = strings.shareMessage,
-                    onClick = {
-                        val copied = copyText(context, strings.sharePackageNote)
-                        vm.showMessage(if (copied) strings.copiedShareMessage else strings.sharePackageNote)
-                    },
-                )
-                Spacer(Modifier.height(10.dp))
+                SettingsLinkRow(
+                    iconRes = R.drawable.ic_settings_star,
+                    label = strings.rateApp,
+                    subtitle = strings.rateAppHint,
+                ) {
+                    vm.beginExternalIntent()
+                    openStorePage(context)
+                }
+                SettingsDivider()
+                SettingsLinkRow(
+                    iconRes = R.drawable.ic_settings_invite,
+                    label = strings.inviteFriend,
+                    subtitle = strings.inviteFriendHint,
+                ) {
+                    vm.beginExternalIntent()
+                    shareText(context, strings.inviteMessage)
+                }
+                SettingsDivider()
+                SettingsLinkRow(
+                    iconRes = R.drawable.ic_settings_message,
+                    label = strings.shareMessage,
+                ) {
+                    val copied = copyText(context, strings.sharePackageNote)
+                    vm.showMessage(if (copied) strings.copiedShareMessage else strings.sharePackageNote)
+                }
             }
 
-            if (vm.screenshotsAllowed) {
-                NoticeBox(
-                    strings.screenshotActiveBody(
-                        vm.screenshotsRemainingMinutes.coerceAtLeast(1).toInt(),
-                    ),
-                    warning = true,
-                )
+            // --- App ---
+            SettingsSectionTitle(strings.settingsSectionApp)
+            SectionCard {
+                SettingsLinkRow(R.drawable.ic_shield, strings.privacy) {
+                    vm.openSettingsPanel(SettingsPanel.PRIVACY)
+                }
+                SettingsDivider()
+                SettingsLinkRow(R.drawable.ic_settings_about, strings.about) {
+                    vm.openSettingsPanel(SettingsPanel.ABOUT)
+                }
             }
 
-            SecondaryButton(text = strings.lockNow, onClick = { vm.lock() })
             PrimaryButton(text = strings.deleteAll, danger = true, onClick = { confirmDelete = true })
             Spacer(Modifier.height(24.dp))
         }
@@ -677,6 +650,8 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
     if (customIconOpen) {
         CustomIconSheet(
             onDismiss = { customIconOpen = false },
+            onExternal = { vm.beginExternalIntent() },
+            onExternalEnd = { vm.endExternalIntent() },
             onResult = { result ->
                 customIconOpen = false
                 vm.showMessage(
@@ -718,16 +693,160 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SettingsLink(label: String, onClick: () -> Unit) {
+private fun SettingsSectionTitle(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
+}
+
+@Composable
+private fun SettingsIcon(iconRes: Int) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .background(
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                RoundedCornerShape(11.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(
+            painter = androidx.compose.ui.res.painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(21.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 50.dp)
+            .height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    )
+}
+
+@Composable
+private fun SettingsLinkRow(
+    iconRes: Int,
+    label: String,
+    subtitle: String? = null,
+    onClick: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SettingsIcon(iconRes)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Text(
+            "›",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    iconRes: Int,
+    label: String,
+    hint: String? = null,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SettingsIcon(iconRes)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SettingsChoiceRow(
+    iconRes: Int,
+    label: String,
+    hint: String? = null,
+    chips: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SettingsIcon(iconRes)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+                if (hint != null) {
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.padding(start = 50.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            chips()
+        }
     }
 }
 
@@ -865,6 +984,8 @@ private fun DisguiseGuidanceDialog(type: DisguiseType, onDismiss: () -> Unit) {
 @Composable
 private fun CustomIconSheet(
     onDismiss: () -> Unit,
+    onExternal: () -> Unit,
+    onExternalEnd: () -> Unit,
     onResult: (CustomShortcut.PinResult) -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -876,6 +997,7 @@ private fun CustomIconSheet(
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri ->
+        onExternalEnd()
         if (uri != null) {
             pickedUri = uri
             preview = runCatching {
@@ -919,7 +1041,10 @@ private fun CustomIconSheet(
             }
             SecondaryButton(
                 text = strings.customIconPick,
-                onClick = { picker.launch("image/*") },
+                onClick = {
+                    onExternal()
+                    picker.launch("image/*")
+                },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -981,6 +1106,7 @@ private fun BackupSheet(vm: VaultViewModel, onDismiss: () -> Unit) {
     val backupPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
+        vm.endExternalIntent()
         if (uri != null) {
             pickedUri = uri
             error = null
@@ -1090,7 +1216,10 @@ private fun BackupSheet(vm: VaultViewModel, onDismiss: () -> Unit) {
                     text = pickedUri?.let { uri ->
                         uri.lastPathSegment?.substringAfterLast('/') ?: strings.backupPick
                     } ?: strings.backupPick,
-                    onClick = { backupPicker.launch(arrayOf("*/*")) },
+                    onClick = {
+                        vm.beginExternalIntent()
+                        backupPicker.launch(arrayOf("*/*"))
+                    },
                 )
                 OutlinedTextField(
                     value = passphrase,

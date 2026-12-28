@@ -183,6 +183,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
      * user would lose the very flow they started.
      */
     private var externalIntentInProgress = false
+    private var externalIntentAt = 0L
 
     var autoLockDelay by mutableStateOf(AutoLockDelay.IMMEDIATE)
         private set
@@ -503,6 +504,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun beginExternalIntent() {
         externalIntentInProgress = true
+        externalIntentAt = System.currentTimeMillis()
     }
 
     /** Called when the external activity result comes back, whatever it was. */
@@ -534,7 +536,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         checkIncomingPackage()
         val hiddenAt = backgroundedAt ?: return
         backgroundedAt = null
-        if (externalIntentInProgress) return
+        if (externalIntentInProgress) {
+            // Returning from a picker, share sheet or store page must not
+            // count as a background trip; clear the flag so the next real
+            // background trip locks again. A flag that was never closed (a
+            // share sheet the user swiped away) expires, so it can never
+            // disable auto-lock for good.
+            val fresh = System.currentTimeMillis() - externalIntentAt < EXTERNAL_INTENT_WINDOW_MS
+            externalIntentInProgress = false
+            if (fresh) return
+        }
         if (stage != Stage.Vault && stage != Stage.Settings) return
         if (System.currentTimeMillis() - hiddenAt >= autoLockDelay.millis) {
             lock(restoreOnUnlock = true)
@@ -1256,5 +1267,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val THUMB_PX = 220
+
+        /**
+         * How long a started external activity (picker, share sheet, store
+         * page) may suppress auto-lock on return. Long enough for any picker,
+         * short enough that a forgotten flag can never leave the vault open.
+         */
+        const val EXTERNAL_INTENT_WINDOW_MS = 10 * 60 * 1000L
     }
 }
