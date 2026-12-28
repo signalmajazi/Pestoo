@@ -36,6 +36,9 @@ enum class DisguiseType(val labelFa: String, val labelEn: String) {
     CONVERTER("مبدل واحد", "Unit converter"),
     BATTERY("باتری", "Battery"),
     HIDDEN("آیکون نامرئی", "Invisible icon"),
+    COUNTDOWN("زمان‌سنج", "Countdown"),
+    DIALER("تلفن", "Dialer"),
+    SCIENTIFIC("ماشین‌حساب علمی", "Scientific calculator"),
 }
 
 class LockPrefs(context: Context) {
@@ -132,11 +135,60 @@ class LockPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_DELETE_HINT, false)
         set(value) = prefs.edit().putBoolean(KEY_DELETE_HINT, value).apply()
 
+    /** Lock the vault as soon as the phone is shaken. Off by default. */
+    var shakeToLock: Boolean
+        get() = prefs.getBoolean(KEY_SHAKE_LOCK, false)
+        set(value) = prefs.edit().putBoolean(KEY_SHAKE_LOCK, value).apply()
+
+    /** Change the cover screen every time the vault locks. Off by default. */
+    var autoRotateDisguise: Boolean
+        get() = prefs.getBoolean(KEY_ROTATE_DISGUISE, false)
+        set(value) = prefs.edit().putBoolean(KEY_ROTATE_DISGUISE, value).apply()
+
+    /** True once the short first-run tour has been shown in the vault. */
+    var tourSeen: Boolean
+        get() = prefs.getBoolean(KEY_TOUR_SEEN, false)
+        set(value) = prefs.edit().putBoolean(KEY_TOUR_SEEN, value).apply()
+
+    /**
+     * Timestamps of recent failed unlock attempts, newest first, capped at
+     * [MAX_FAILED_ATTEMPTS]. Only times are stored — never the secret that was
+     * tried — so the log is safe to show on the settings screen.
+     */
+    var failedAttempts: List<Long>
+        get() {
+            val raw = prefs.getString(KEY_FAILED_ATTEMPTS, null) ?: return emptyList()
+            return runCatching {
+                val array = org.json.JSONArray(raw)
+                (0 until array.length()).mapNotNull { index ->
+                    array.optLong(index, 0L).takeIf { it > 0L }
+                }
+            }.getOrDefault(emptyList())
+        }
+        set(value) {
+            val trimmed = value.take(MAX_FAILED_ATTEMPTS)
+            val array = org.json.JSONArray()
+            trimmed.forEach { array.put(it) }
+            prefs.edit().putString(KEY_FAILED_ATTEMPTS, array.toString()).apply()
+        }
+
+    /** Adds one attempt, newest first, keeping the list bounded. */
+    fun recordFailedAttempt(at: Long = System.currentTimeMillis()): List<Long> {
+        val next = (listOf(at) + failedAttempts).take(MAX_FAILED_ATTEMPTS)
+        failedAttempts = next
+        return next
+    }
+
+    fun clearFailedAttempts() {
+        prefs.edit().remove(KEY_FAILED_ATTEMPTS).apply()
+    }
+
     fun clear() {
         prefs.edit().clear().apply()
     }
 
     private companion object {
+        const val MAX_FAILED_ATTEMPTS = 20
         const val KEY_METHOD = "lock.method"
         const val KEY_BIOMETRIC = "lock.biometric"
         const val KEY_DISGUISE_ON = "disguise.on"
@@ -148,6 +200,10 @@ class LockPrefs(context: Context) {
         const val KEY_DELETE_ORIGINALS = "import.delete.originals"
         const val KEY_DELETE_HINT = "import.delete.hint"
         const val KEY_SHARE_TARGET = "share.target"
+        const val KEY_SHAKE_LOCK = "lock.shake"
+        const val KEY_ROTATE_DISGUISE = "disguise.rotate"
+        const val KEY_TOUR_SEEN = "tour.seen"
+        const val KEY_FAILED_ATTEMPTS = "lock.failed.attempts"
         const val SCREENSHOT_WINDOW_MILLIS = 10 * 60 * 1000L
     }
 }

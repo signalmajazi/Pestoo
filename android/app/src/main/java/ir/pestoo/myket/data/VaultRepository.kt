@@ -232,6 +232,9 @@ class VaultRepository(context: Context) {
     /** True once keys and metadata are both present, i.e. the vault is usable. */
     fun isComplete(): Boolean = keysFile.exists() && metaFile.exists()
 
+    /** The vault folder itself; used by whole-vault backup and restore. */
+    internal fun vaultRootDir(): File = root
+
     private fun requireKey(): ByteArray =
         dataKey ?: throw IllegalStateException("VAULT_LOCKED")
 
@@ -460,6 +463,85 @@ class VaultRepository(context: Context) {
 
     // --------------------------------------------------------------- edits
 
+    /**
+     * Renames a file. The extension is kept unless the user typed a new one,
+     * and empty or control-character names are refused so the listing can
+     * never show a nameless or broken entry.
+     */
+    fun renameFile(fileId: String, name: String): Boolean {
+        val meta = readMeta()
+        val existing = meta.files.firstOrNull { it.id == fileId } ?: return false
+        val clean = keepOriginalExtension(existing.name, name)
+        if (clean.isEmpty()) return false
+        updateFile(fileId) { it.copy(name = clean) }
+        return true
+    }
+
+    fun setColorTag(fileId: String, color: Int) =
+        updateFile(fileId) { it.copy(colorTag = color.coerceIn(0, COLOR_TAG_COUNT)) }
+
+    fun toggleFavorite(fileId: String) =
+        updateFile(fileId) { it.copy(favorite = !it.favorite) }
+
+    // -------------------------------------------------------- bulk actions
+
+    fun trashFiles(fileIds: Set<String>) {
+        if (fileIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        updateFiles(fileIds) { it.copy(deletedAt = now) }
+    }
+
+    fun restoreFiles(fileIds: Set<String>) {
+        if (fileIds.isEmpty()) return
+        updateFiles(fileIds) { it.copy(deletedAt = null) }
+    }
+
+    fun setFavorite(fileIds: Set<String>, favorite: Boolean) {
+        if (fileIds.isEmpty()) return
+        updateFiles(fileIds) { it.copy(favorite = favorite) }
+    }
+
+    fun setColorTag(fileIds: Set<String>, color: Int) {
+        if (fileIds.isEmpty()) return
+        val safe = color.coerceIn(0, COLOR_TAG_COUNT)
+        updateFiles(fileIds) { it.copy(colorTag = safe) }
+    }
+
+    fun moveFiles(fileIds: Set<String>, folderId: String?) {
+        if (fileIds.isEmpty()) return
+        updateFiles(fileIds) { it.copy(folderId = folderId) }
+    }
+
+    /** Deletes the blobs and metadata of several files in one meta write. */
+    fun purgeFiles(fileIds: Set<String>) {
+        if (fileIds.isEmpty()) return
+        fileIds.forEach { blobFile(it).delete() }
+        updateMeta { meta -> meta.copy(files = meta.files.filterNot { it.id in fileIds }) }
+    }
+
+    /** Applies the same change to a batch of files in one encrypted meta write. */
+    fun updateFiles(fileIds: Set<String>, transform: (VaultFile) -> VaultFile) {
+        if (fileIds.isEmpty()) return
+        val now = System.currentTimeMillis()
+        updateMeta { meta ->
+            meta.copy(
+                files = meta.files.map { file ->
+                    if (file.id in fileIds) transform(file).copy(modifiedAt = now) else file
+                },
+            )
+        }
+    }
+
+    fun setFolderLocked(folderId: String, locked: Boolean) {
+        updateMeta { meta ->
+            meta.copy(
+                folders = meta.folders.map {
+                    if (it.id == folderId) it.copy(locked = locked) else it
+                },
+            )
+        }
+    }
+
     fun updateFile(fileId: String, transform: (VaultFile) -> VaultFile) {
         updateMeta { meta ->
             meta.copy(
@@ -523,6 +605,7 @@ class VaultRepository(context: Context) {
                         put("name", folder.name)
                         put("parentId", folder.parentId ?: JSONObject.NULL)
                         put("createdAt", folder.createdAt)
+                        put("locked", folder.locked)
                     },
                 )
             }
@@ -540,6 +623,7 @@ class VaultRepository(context: Context) {
                         put("favorite", file.favorite)
                         put("deletedAt", file.deletedAt ?: JSONObject.NULL)
                         put("tags", JSONArray(file.tags))
+                        put("colorTag", file.colorTag)
                     },
                 )
             }
@@ -563,6 +647,7 @@ class VaultRepository(context: Context) {
                     name = item.getString("name"),
                     parentId = item.optStringOrNull("parentId"),
                     createdAt = item.optLong("createdAt"),
+                    locked = item.optBoolean("locked", false),
                 )
             }
 
@@ -583,6 +668,7 @@ class VaultRepository(context: Context) {
                     tags = tags,
                     favorite = item.optBoolean("favorite"),
                     deletedAt = item.optLongOrNull("deletedAt"),
+                    colorTag = item.optInt("colorTag", 0),
                 )
             }
             return VaultMeta(folders, files)
