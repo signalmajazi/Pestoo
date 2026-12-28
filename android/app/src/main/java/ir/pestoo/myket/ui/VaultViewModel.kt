@@ -21,6 +21,9 @@ import ir.pestoo.myket.data.SortKey
 import ir.pestoo.myket.data.VaultFile
 import ir.pestoo.myket.data.VaultFolder
 import ir.pestoo.myket.data.VaultRepository
+import ir.pestoo.myket.data.BackupPackage
+import ir.pestoo.myket.data.exportBackup
+import ir.pestoo.myket.data.restoreBackup
 import ir.pestoo.myket.data.exportToCache
 import ir.pestoo.myket.data.importFrom
 import ir.pestoo.myket.i18n.AppLocale
@@ -28,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 
 sealed interface Stage {
     data object Loading : Stage
@@ -110,6 +114,14 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     var disguiseCode by mutableStateOf("")
         private set
 
+    /** Rotate the cover screen each time the vault locks. Off by default. */
+    var autoRotateDisguise by mutableStateOf(false)
+        private set
+
+    /** True once the short first-run tour has been dismissed. */
+    var tourSeen by mutableStateOf(false)
+        private set
+
     /** A .pestoo file handed over by another app, waiting to be imported. */
     var pendingImport by mutableStateOf<Uri?>(null)
         private set
@@ -159,6 +171,21 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     var deleteOriginals by mutableStateOf(true)
         private set
 
+    /** Shake the phone to lock the vault instantly. Off unless chosen. */
+    var shakeToLock by mutableStateOf(false)
+        private set
+
+    /**
+     * Folder currently waiting for the passcode before it may be opened.
+     * Kept in memory only: a locked folder must be asked for again after lock.
+     */
+    var lockedFolderId by mutableStateOf<String?>(null)
+        private set
+
+    /** Most recent failed unlock attempts, newest first, for the security log. */
+    var failedAttempts by mutableStateOf<List<Long>>(emptyList())
+        private set
+
     /** True once the first-run explanation of that setting has been shown. */
     var deleteOriginalsHintSeen by mutableStateOf(false)
         private set
@@ -183,6 +210,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { ShareTargets.apply(application, shareTargetEnabled) }
             deleteOriginals = prefs.deleteOriginals
             deleteOriginalsHintSeen = prefs.deleteOriginalsHintSeen
+            shakeToLock = prefs.shakeToLock
+            failedAttempts = prefs.failedAttempts
+            autoRotateDisguise = prefs.autoRotateDisguise
+            tourSeen = prefs.tourSeen
             // A window that ran out while the app was closed must not reopen
             // itself; the allowance never survives longer than its window.
             prefs.expireScreenshots()
@@ -271,10 +302,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             unlockError = null
             try {
                 withContext(Dispatchers.IO) { repository.unlock(passcode) }
+                failedAttempts = emptyList()
                 refresh()
                 stage = Stage.Vault
             } catch (error: Exception) {
                 unlockError = error.message
+                failedAttempts = prefs.recordFailedAttempt()
             } finally {
                 busy = false
             }
@@ -287,10 +320,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             unlockError = null
             try {
                 withContext(Dispatchers.IO) { repository.unlockWithRecovery(code) }
+                failedAttempts = emptyList()
                 refresh()
                 stage = Stage.Vault
             } catch (error: Exception) {
                 unlockError = error.message
+                failedAttempts = prefs.recordFailedAttempt()
             } finally {
                 busy = false
             }
@@ -342,6 +377,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun biometricEnrolled(): Boolean = biometric.isEnrolled()
 
     fun lock() {
+        rotateDisguiseIfNeeded()
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repository.lock() }
             files = emptyList()
@@ -350,6 +386,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             kinds = emptySet()
             scope = Scope.ACTIVE
             currentFolderId = null
+            lockedFolderId = null
             lockGeneration += 1
             stage = when {
                 disguiseEnabled && disguiseType == DisguiseType.HIDDEN -> Stage.Locked
@@ -427,6 +464,42 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun updateDeleteOriginals(enabled: Boolean) {
         deleteOriginals = enabled
         prefs.deleteOriginals = enabled
+    }
+
+    fun updateShakeToLock(enabled: Boolean) {
+        shakeToLock = enabled
+        prefs.shakeToLock = enabled
+    }
+
+    fun updateAutoRotateDisguise(enabled: Boolean) {
+        autoRotateDisguise = enabled
+        prefs.autoRotateDisguise = enabled
+    }
+
+    /** Dismisses the first-run tour; it never asks again. */
+    fun finishTour() {
+        tourSeen = true
+        prefs.tourSeen = true
+    }
+
+    /**
+     * Moves the cover screen to the next option (never the invisible icon,
+     * which has no screen to rotate to) and swaps the launcher entry so the
+     * icon keeps matching the cover.
+     */
+    private fun rotateDisguiseIfNeeded() {
+        if (!disguiseEnabled || !autoRotateDisguise) return
+        val order = DisguiseType.entries.filter { it != DisguiseType.HIDDEN }
+        val index = order.indexOf(disguiseType)
+        val next = order[(index + 1).mod(order.size)]
+        disguiseType = next
+        prefs.disguiseType = next
+        runCatching { LauncherIcons.apply(getApplication(), next, true) }
+    }
+
+    fun clearFailedAttempts() {
+        prefs.clearFailedAttempts()
+        failedAttempts = emptyList()
     }
 
     fun markDeleteOriginalsHintSeen() {
@@ -645,6 +718,183 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         lock()
     }
 
+    // -------------------------------------------------- per-file editing
+
+    fun renameFile(fileId: String, name: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching { repository.renameFile(fileId, name) }.getOrDefault(false)
+            }
+            refresh()
+            onDone(ok)
+        }
+    }
+
+    fun updateColorTag(fileId: String, color: Int) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.setColorTag(fileId, color) }
+            refresh()
+        }
+    }
+
+    // ------------------------------------------------------- bulk editing
+
+    /** Applies [transform] to the selected ids in one encrypted metadata write. */
+    private fun updateSelected(ids: Set<String>, transform: (VaultFile) -> VaultFile) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.updateFiles(ids, transform) }
+            refresh()
+        }
+    }
+
+    fun trashSelected(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.trashFiles(ids) }
+            refresh()
+        }
+    }
+
+    fun restoreSelected(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.restoreFiles(ids) }
+            refresh()
+        }
+    }
+
+    fun favoriteSelected(ids: Set<String>, favorite: Boolean) =
+        updateSelected(ids) { it.copy(favorite = favorite) }
+
+    fun colorSelected(ids: Set<String>, color: Int) = updateSelected(ids) {
+        it.copy(colorTag = color.coerceIn(0, ir.pestoo.myket.data.COLOR_TAG_COUNT))
+    }
+
+    fun moveSelected(ids: Set<String>, folderId: String?) =
+        updateSelected(ids) { it.copy(folderId = folderId) }
+
+    fun purgeSelected(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.purgeFiles(ids) }
+            refresh()
+        }
+    }
+
+    // ------------------------------------------------------ locked folders
+
+    /**
+     * Opens a folder. A locked folder is never entered from here: the UI shows
+     * the passcode sheet and calls [confirmLockedFolder] after verification.
+     */
+    fun requestOpenFolder(id: String?, onNeedsPasscode: (VaultFolder) -> Unit) {
+        val folder = folders.firstOrNull { it.id == id }
+        if (folder != null && folder.locked) {
+            lockedFolderId = folder.id
+            onNeedsPasscode(folder)
+            return
+        }
+        openFolder(id)
+    }
+
+    /** Called after the passcode sheet was positively verified. */
+    fun confirmLockedFolder() {
+        val id = lockedFolderId ?: return
+        lockedFolderId = null
+        openFolder(id)
+    }
+
+    fun cancelLockedFolder() {
+        lockedFolderId = null
+    }
+
+    fun updateFolderLocked(folderId: String, locked: Boolean) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repository.setFolderLocked(folderId, locked) }
+            refresh()
+        }
+    }
+
+    // --------------------------------------------------- backup and restore
+
+    /**
+     * Writes an encrypted backup of the whole vault into cache for sharing.
+     * Returns the file, or null if anything failed.
+     */
+    fun exportBackupFile(passphrase: String, onReady: (File?) -> Unit) {
+        viewModelScope.launch {
+            busy = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(getApplication<Application>().cacheDir, "transfer").apply { mkdirs() }
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US)
+                        .format(java.util.Date())
+                    val target = File(dir, "pestoo-backup-$stamp.${BackupPackage.EXTENSION}")
+                    FileOutputStream(target).use { out ->
+                        repository.exportBackup(passphrase, out, lockMethod)
+                    }
+                    target
+                }.getOrNull()
+            }
+            busy = false
+            onReady(result)
+        }
+    }
+
+    /**
+     * Restores a picked backup over the whole vault.
+     *
+     * On success the vault is replaced and locked, so [onDone] reports the
+     * number of restored files and the UI sends the user to the lock screen.
+     * On failure the existing vault is untouched and -1 is reported, together
+     * with a short failure code ("WRONG_PASS" or "FAILED").
+     */
+    fun importBackupFile(uri: Uri, passphrase: String, onDone: (Int, String?) -> Unit) {
+        viewModelScope.launch {
+            busy = true
+            var failure: String? = null
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val stream = getApplication<Application>().contentResolver
+                        .openInputStream(uri) ?: return@runCatching null
+                    stream.use { repository.restoreBackup(passphrase, it) }
+                }.getOrElse { error ->
+                    failure = if (error.message?.contains("DECRYPT_FAILED") == true) {
+                        "WRONG_PASS"
+                    } else {
+                        "FAILED"
+                    }
+                    null
+                }
+            }
+            busy = false
+            if (result != null) {
+                // The lock method is stored outside the vault, so the restored
+                // method has to be written back or a pattern vault would show
+                // a PIN keypad.
+                lockMethod = result.method
+                prefs.lockMethod = result.method
+                // The vault folder was swapped; drop every in-memory copy and
+                // ask for the passcode that belonged to the restored vault.
+                files = emptyList()
+                folders = emptyList()
+                currentFolderId = null
+                search = ""
+                kinds = emptySet()
+                scope = Scope.ACTIVE
+                lockedFolderId = null
+                lockGeneration += 1
+                stage = when {
+                    disguiseEnabled && disguiseType == DisguiseType.HIDDEN -> Stage.Locked
+                    disguiseEnabled -> Stage.Disguise
+                    else -> Stage.Locked
+                }
+            }
+            onDone(result?.files ?: -1, failure)
+        }
+    }
+
     fun updateSearch(value: String) {
         search = value
     }
@@ -759,6 +1009,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching { repository.verifyPasscode(candidate) }.getOrDefault(false)
             }
+            // A wrong guess in a passcode sheet is still a failed unlock attempt.
+            if (!ok) failedAttempts = prefs.recordFailedAttempt()
             onResult(ok)
         }
     }

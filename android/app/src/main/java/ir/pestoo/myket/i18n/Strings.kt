@@ -359,6 +359,110 @@ interface Strings {
     val addFileError: String
     val openFileError: String
 
+    // --- batch 2.3: rename, colour, bulk, folder lock, backup, security log ---
+    val rename: String
+    val renameApply: String
+    val renameFailed: String
+    val colorTag: String
+    val colorNone: String
+    val colorRed: String
+    val colorOrange: String
+    val colorYellow: String
+    val colorGreen: String
+    val colorBlue: String
+    val colorPurple: String
+    val colorPink: String
+    val selectMode: String
+    val selectAll: String
+    val clearSelection: String
+    fun selectedCount(count: Int): String
+    val bulkFavorite: String
+    val bulkUnfavorite: String
+    val bulkMove: String
+    val bulkColor: String
+    val bulkTrash: String
+    val bulkRestore: String
+    val bulkDelete: String
+    val bulkDeleteConfirm: String
+    val folderLocked: String
+    val lockFolder: String
+    val unlockFolder: String
+    val folderPasscodeTitle: String
+    val folderPasscodeBody: String
+    val folderUnlocked: String
+    val backupRestore: String
+    val backupExportTitle: String
+    val backupExportBody: String
+    val backupPassphrase: String
+    val backupPassphraseHint: String
+    val backupExport: String
+    val backupChoosePassphrase: String
+    val backupShareNote: String
+    val backupRestoreTitle: String
+    val backupRestoreBody: String
+    val backupPick: String
+    val backupRestoreAction: String
+    fun backupRestored(count: Int): String
+    val backupFailed: String
+    val backupWrongPass: String
+    val backupExportFailed: String
+    val backupWarning: String
+    val storageBreakdown: String
+    val storageImages: String
+    val storageVideos: String
+    val storageAudio: String
+    val storageDocuments: String
+    val storageArchives: String
+    val storageOther: String
+    val shakeToLock: String
+    val shakeToLockHint: String
+    val failedAttemptsTitle: String
+    val failedAttemptsEmpty: String
+    val failedAttemptsHint: String
+    val failedAttemptsClear: String
+    val failedAttemptsSince: String
+    val rotationDisguise: String
+    val rotationDisguiseHint: String
+    val slideshow: String
+    val slideshowStop: String
+    val rateApp: String
+    val rateAppHint: String
+    val inviteFriend: String
+    val inviteFriendHint: String
+    val inviteMessage: String
+    val shareMessage: String
+    val copiedShareMessage: String
+    val tourTitle: String
+    val tourStep1: String
+    val tourStep2: String
+    val tourStep3: String
+    val tourStep4: String
+    val tourSkip: String
+    val tourNext: String
+    val tourDone: String
+    val guideCountdownSteps: String
+    val guideDialerSteps: String
+    val guideScientificSteps: String
+    val countdownTitle: String
+    val countdownStart: String
+    val countdownStop: String
+    val countdownReset: String
+    val countdownDone: String
+    val dialerHint: String
+    val dialerCall: String
+    val dialerDelete: String
+    val sciSin: String
+    val sciCos: String
+    val sciTan: String
+    val sciLog: String
+    val sciSqrt: String
+    val sciPow: String
+    val sciPi: String
+    val sciDeg: String
+    val transferNeedApp: String
+    val transferOpenInPestoo: String
+    val sharePackageNote: String
+
     fun fileCount(count: Int): String
     fun addedCount(count: Int): String
     fun itemsCount(count: Int): String
@@ -751,6 +855,119 @@ object Fa : Strings {
     override val encrypting = "در حال رمزگذاری…"
     override val addFileError = "خواندن این فایل ممکن نشد."
     override val openFileError = "باز کردن این فایل ممکن نشد."
+
+    override val rename = "تغییر نام"
+    override val renameApply = "ذخیرهٔ نام"
+    override val renameFailed = "این نام پذیرفته نشد."
+    override val colorTag = "برچسب رنگی"
+    override val colorNone = "بی‌رنگ"
+    override val colorRed = "قرمز"
+    override val colorOrange = "نارنجی"
+    override val colorYellow = "زرد"
+    override val colorGreen = "سبز"
+    override val colorBlue = "آبی"
+    override val colorPurple = "بنفش"
+    override val colorPink = "صورتی"
+    override val selectMode = "انتخاب"
+    override val selectAll = "انتخاب همه"
+    override val clearSelection = "لغو انتخاب"
+    override fun selectedCount(count: Int) = "${toFa(count)} مورد انتخاب شده"
+    override val bulkFavorite = "افزودن به برگزیده‌ها"
+    override val bulkUnfavorite = "حذف از برگزیده‌ها"
+    override val bulkMove = "انتقال به پوشه"
+    override val bulkColor = "برچسب رنگی"
+    override val bulkTrash = "انتقال به زباله‌دان"
+    override val bulkRestore = "بازگرداندن"
+    override val bulkDelete = "حذف برای همیشه"
+    override val bulkDeleteConfirm =
+        "همهٔ موارد انتخاب‌شده برای همیشه پاک می‌شوند. مطمئنی؟"
+    override val folderLocked = "پوشهٔ قفل‌دار"
+    override val lockFolder = "قفل کردن پوشه"
+    override val unlockFolder = "برداشتن قفل پوشه"
+    override val folderPasscodeTitle = "ورود به پوشهٔ قفل‌دار"
+    override val folderPasscodeBody = "برای باز کردن این پوشه، رمز ورود مخزن را وارد کن."
+    override val folderUnlocked = "قفل پوشه برداشته شد"
+    override val backupRestore = "پشتیبان‌گیری و بازیابی"
+    override val backupExportTitle = "ساخت نسخهٔ پشتیبان"
+    override val backupExportBody =
+        "یک فایل رمزگذاری‌شده از کل مخزن ساخته می‌شود. رمز عبوری که الان انتخاب می‌کنی برای بازیابی لازم است؛ اگر آن را فراموش کنی، فایل پشتیبان باز نمی‌شود."
+    override val backupPassphrase = "رمز عبور پشتیبان"
+    override val backupPassphraseHint = "حداقل ۶ نویسه"
+    override val backupExport = "ساخت پشتیبان"
+    override val backupChoosePassphrase = "رمز پشتیبان را وارد کن"
+    override val backupShareNote = "پستو — فایل پشتیبان رمزگذاری‌شده"
+    override val backupRestoreTitle = "بازیابی از پشتیبان"
+    override val backupRestoreBody =
+        "محتوای فعلی مخزن با نسخهٔ پشتیبان جایگزین می‌شود. بعد از بازیابی، با رمز همان نسخه وارد شو."
+    override val backupPick = "انتخاب فایل پشتیبان"
+    override val backupRestoreAction = "بازیابی"
+    override fun backupRestored(count: Int) = "${toFa(count)} فایل بازیابی شد"
+    override val backupFailed = "بازیابی ممکن نشد؛ مخزن فعلی دست‌نخورده ماند."
+    override val backupWrongPass = "رمز پشتیبان درست نیست یا فایل خراب است."
+    override val backupExportFailed = "ساخت فایل پشتیبان ممکن نشد."
+    override val backupWarning = "این فایل را در جای امن نگه دار؛ بدون رمز آن قابل باز شدن نیست."
+    override val storageBreakdown = "مصرف فضا بر اساس نوع"
+    override val storageImages = "تصاویر"
+    override val storageVideos = "ویدیوها"
+    override val storageAudio = "صداها"
+    override val storageDocuments = "اسناد"
+    override val storageArchives = "فشرده‌ها"
+    override val storageOther = "سایر"
+    override val shakeToLock = "قفل با تکان دادن گوشی"
+    override val shakeToLockHint = "با تکان دادن گوشی، مخزن فوراً قفل می‌شود."
+    override val failedAttemptsTitle = "تلاش‌های ناموفق ورود"
+    override val failedAttemptsEmpty = "هنوز تلاش ناموفقی ثبت نشده است."
+    override val failedAttemptsHint =
+        "فقط زمان تلاش‌ها روی همین گوشی ذخیره می‌شود؛ رمزهای اشتباه ذخیره نمی‌شوند."
+    override val failedAttemptsClear = "پاک کردن گزارش"
+    override val failedAttemptsSince = "آخرین تلاش‌ها"
+    override val rotationDisguise = "چرخش خودکار ظاهر استتار"
+    override val rotationDisguiseHint =
+        "هر بار که مخزن قفل می‌شود، ظاهر استتار بین گزینه‌های فعال عوض می‌شود و آیکون هم تغییر می‌کند."
+    override val slideshow = "پخش اسلایدی"
+    override val slideshowStop = "توقف"
+    override val rateApp = "امتیاز به پستو"
+    override val rateAppHint = "اگر از پستو راضی هستی، در مایکت ۵ ستاره بده."
+    override val inviteFriend = "دعوت از دوست"
+    override val inviteFriendHint = "لینک یا متن دعوت را برای دوستت بفرست."
+    override val inviteMessage =
+        "پستو؛ گالری و فایل خصوصی و رمزگذاری‌شده روی گوشی. نسخهٔ اندرویدش را از مایکت نصب کن."
+    override val shareMessage = "پیام آماده برای فایل‌های پستو"
+    override val copiedShareMessage = "پیام کپی شد"
+    override val tourTitle = "آشنایی کوتاه با پستو"
+    override val tourStep1 = "فایل‌ها را با دکمهٔ + اضافه کن؛ نسخهٔ اصلی در گالری پاک می‌شود و فقط نسخهٔ رمزگذاری‌شده می‌ماند."
+    override val tourStep2 = "با نگه داشتن انگشت روی هر فایل، تغییر نام، رنگ، انتقال و قفل پوشه را ببین."
+    override val tourStep3 = "برای انتخاب چند فایل، از ⋮ گزینهٔ «انتخاب» را بزن."
+    override val tourStep4 = "در تنظیمات، پشتیبان رمزگذاری‌شده بگیر و استتار یا قفل با تکان گوشی را فعال کن."
+    override val tourSkip = "رد کردن"
+    override val tourNext = "بعدی"
+    override val tourDone = "فهمیدم"
+    override val guideCountdownSteps =
+        "این صفحه یک زمان‌سنج ساده است. سه بار روی عدد زمان تپ کن، بعد کد مخفی را وارد کن."
+    override val guideDialerSteps =
+        "این صفحه یک شماره‌گیر ساده است. سه بار روی شماره‌ای که نوشته‌ای تپ کن، بعد کد مخفی را وارد کن."
+    override val guideScientificSteps =
+        "این ماشین‌حساب علمی واقعی است. کد مخفی را بنویس و بعد دکمهٔ = را بزن."
+    override val countdownTitle = "زمان‌سنج"
+    override val countdownStart = "شروع"
+    override val countdownStop = "توقف"
+    override val countdownReset = "از نو"
+    override val countdownDone = "زمان تمام شد"
+    override val dialerHint = "شماره را وارد کن"
+    override val dialerCall = "تماس"
+    override val dialerDelete = "پاک کردن"
+    override val sciSin = "sin"
+    override val sciCos = "cos"
+    override val sciTan = "tan"
+    override val sciLog = "log"
+    override val sciSqrt = "√"
+    override val sciPow = "xʸ"
+    override val sciPi = "π"
+    override val sciDeg = "deg"
+    override val transferNeedApp = "برای باز کردن این پکیج، پستو باید نصب باشد."
+    override val transferOpenInPestoo = "این فایل با پستو باز می‌شود."
+    override val sharePackageNote =
+        "فایل‌های .pestoo فقط با پستو باز می‌شوند. پستو را از مایکت نصب کن."
 
     override fun fileCount(count: Int) = "${toFa(count)} فایل"
     override fun addedCount(count: Int) = "${toFa(count)} فایل اضافه شد"
@@ -1146,6 +1363,118 @@ object En : Strings {
     override val encrypting = "Encrypting…"
     override val addFileError = "This file could not be read."
     override val openFileError = "This file could not be opened."
+
+    override val rename = "Rename"
+    override val renameApply = "Save name"
+    override val renameFailed = "That name was not accepted."
+    override val colorTag = "Colour tag"
+    override val colorNone = "No colour"
+    override val colorRed = "Red"
+    override val colorOrange = "Orange"
+    override val colorYellow = "Yellow"
+    override val colorGreen = "Green"
+    override val colorBlue = "Blue"
+    override val colorPurple = "Purple"
+    override val colorPink = "Pink"
+    override val selectMode = "Select"
+    override val selectAll = "Select all"
+    override val clearSelection = "Clear selection"
+    override fun selectedCount(count: Int) = "$count selected"
+    override val bulkFavorite = "Add to favourites"
+    override val bulkUnfavorite = "Remove from favourites"
+    override val bulkMove = "Move to folder"
+    override val bulkColor = "Colour tag"
+    override val bulkTrash = "Move to trash"
+    override val bulkRestore = "Restore"
+    override val bulkDelete = "Delete permanently"
+    override val bulkDeleteConfirm = "All selected items will be permanently deleted. Are you sure?"
+    override val folderLocked = "Locked folder"
+    override val lockFolder = "Lock folder"
+    override val unlockFolder = "Remove folder lock"
+    override val folderPasscodeTitle = "Open locked folder"
+    override val folderPasscodeBody = "Enter the vault passcode to open this folder."
+    override val folderUnlocked = "Folder lock removed"
+    override val backupRestore = "Backup and restore"
+    override val backupExportTitle = "Create a backup"
+    override val backupExportBody =
+        "An encrypted file of the whole vault is created. The passphrase you choose now is needed to restore; if you forget it the backup cannot be opened."
+    override val backupPassphrase = "Backup passphrase"
+    override val backupPassphraseHint = "At least 6 characters"
+    override val backupExport = "Create backup"
+    override val backupChoosePassphrase = "Enter the backup passphrase"
+    override val backupShareNote = "Pestoo — encrypted backup file"
+    override val backupRestoreTitle = "Restore from backup"
+    override val backupRestoreBody =
+        "The current vault will be replaced by the backup. After restoring, unlock with the passcode that belonged to that backup."
+    override val backupPick = "Choose backup file"
+    override val backupRestoreAction = "Restore"
+    override fun backupRestored(count: Int) = if (count == 1) "1 file restored" else "$count files restored"
+    override val backupFailed = "Restore failed; the current vault was left untouched."
+    override val backupWrongPass = "The backup passphrase is wrong or the file is damaged."
+    override val backupExportFailed = "The backup file could not be created."
+    override val backupWarning = "Keep this file somewhere safe; it cannot be opened without its passphrase."
+    override val storageBreakdown = "Storage by kind"
+    override val storageImages = "Images"
+    override val storageVideos = "Videos"
+    override val storageAudio = "Audio"
+    override val storageDocuments = "Documents"
+    override val storageArchives = "Archives"
+    override val storageOther = "Other"
+    override val shakeToLock = "Lock by shaking the phone"
+    override val shakeToLockHint = "Shaking the phone locks the vault immediately."
+    override val failedAttemptsTitle = "Failed unlock attempts"
+    override val failedAttemptsEmpty = "No failed attempt recorded yet."
+    override val failedAttemptsHint =
+        "Only the time of each attempt is stored on this phone; wrong secrets are never saved."
+    override val failedAttemptsClear = "Clear log"
+    override val failedAttemptsSince = "Recent attempts"
+    override val rotationDisguise = "Rotate the disguise automatically"
+    override val rotationDisguiseHint =
+        "Every time the vault locks, the cover screen rotates between the enabled options and the icon changes too."
+    override val slideshow = "Slideshow"
+    override val slideshowStop = "Stop"
+    override val rateApp = "Rate Pestoo"
+    override val rateAppHint = "If Pestoo works for you, give it 5 stars on Myket."
+    override val inviteFriend = "Invite a friend"
+    override val inviteFriendHint = "Send your invite message or link to a friend."
+    override val inviteMessage =
+        "Pestoo — a private, encrypted gallery and file vault on your phone. Get it on Myket."
+    override val shareMessage = "Ready-made message for Pestoo files"
+    override val copiedShareMessage = "Message copied"
+    override val tourTitle = "A quick tour of Pestoo"
+    override val tourStep1 = "Add files with the + button; the gallery copy is removed and only the encrypted copy stays."
+    override val tourStep2 = "Long-press any file to rename it, tag a colour, move it, or lock a folder."
+    override val tourStep3 = "To pick several files, choose Select from the ⋮ menu."
+    override val tourStep4 = "In Settings, make an encrypted backup and enable disguise rotation or shake-to-lock."
+    override val tourSkip = "Skip"
+    override val tourNext = "Next"
+    override val tourDone = "Got it"
+    override val guideCountdownSteps =
+        "This is a simple timer. Tap the time three times, then enter the secret code."
+    override val guideDialerSteps =
+        "This is a simple dialer. Tap the number you typed three times, then enter the secret code."
+    override val guideScientificSteps =
+        "This is a working scientific calculator. Type the secret code and press =."
+    override val countdownTitle = "Countdown"
+    override val countdownStart = "Start"
+    override val countdownStop = "Stop"
+    override val countdownReset = "Reset"
+    override val countdownDone = "Time's up"
+    override val dialerHint = "Enter a number"
+    override val dialerCall = "Call"
+    override val dialerDelete = "Delete"
+    override val sciSin = "sin"
+    override val sciCos = "cos"
+    override val sciTan = "tan"
+    override val sciLog = "log"
+    override val sciSqrt = "√"
+    override val sciPow = "xʸ"
+    override val sciPi = "π"
+    override val sciDeg = "deg"
+    override val transferNeedApp = "Pestoo must be installed to open this package."
+    override val transferOpenInPestoo = "This file opens with Pestoo."
+    override val sharePackageNote =
+        ".pestoo files open only with Pestoo. Install Pestoo from Myket."
 
     override fun fileCount(count: Int) = if (count == 1) "1 file" else "$count files"
     override fun addedCount(count: Int) = if (count == 1) "1 file added" else "$count files added"

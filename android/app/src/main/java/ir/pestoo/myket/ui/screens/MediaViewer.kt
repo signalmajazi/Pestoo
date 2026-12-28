@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +86,26 @@ fun MediaViewer(
         files.size
     }
     val current = files.getOrNull(pagerState.currentPage) ?: files.first()
+    var slideshow by remember { mutableStateOf(false) }
+
+    // Slideshow: advance to the next picture every few seconds, skipping any
+    // video or audio that cannot be shown as a still. Stops on the last image.
+    LaunchedEffect(slideshow, pagerState.currentPage) {
+        if (!slideshow) return@LaunchedEffect
+        kotlinx.coroutines.delay(3000)
+        val next = (pagerState.currentPage + 1 until files.size).firstOrNull { index ->
+            detectKind(files[index].mime, files[index].name) == FileKind.IMAGE
+        }
+        if (next != null) {
+            pagerState.animateScrollToPage(next)
+        } else {
+            slideshow = false
+        }
+    }
+
+    val canSlideshow = files.any {
+        detectKind(it.mime, it.name) == FileKind.IMAGE
+    }
 
     Box(
         modifier = Modifier
@@ -126,6 +147,14 @@ fun MediaViewer(
                     color = Color.White.copy(alpha = 0.6f),
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+            if (canSlideshow) {
+                TextButton(onClick = { slideshow = !slideshow }) {
+                    Text(
+                        text = if (slideshow) strings.slideshowStop else strings.slideshow,
+                        color = Color.White,
+                    )
+                }
             }
             IconButton(onClick = { onShowDetails(current) }) {
                 Icon(Icons.Filled.Info, contentDescription = strings.detailTitle, tint = Color.White)

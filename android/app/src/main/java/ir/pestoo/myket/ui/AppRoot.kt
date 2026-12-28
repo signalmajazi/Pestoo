@@ -2,6 +2,7 @@ package ir.pestoo.myket.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.os.SystemClock
@@ -131,6 +133,41 @@ fun AppRoot(vm: VaultViewModel) {
             delay(2400)
             vm.clearMessage()
         }
+    }
+
+    // Shake to lock: listens to the accelerometer only while the vault (or
+    // settings) is open and the switch is on. No permission is needed.
+    val shakeActive = vm.shakeToLock && (vm.stage == Stage.Vault || vm.stage == Stage.Settings)
+    DisposableEffect(shakeActive) {
+        if (!shakeActive) return@DisposableEffect onDispose { }
+        val manager = context.getSystemService(android.hardware.SensorManager::class.java)
+        val sensor = manager?.getDefaultSensor(android.hardware.Sensor.TYPE_ACCELEROMETER)
+        if (manager == null || sensor == null) return@DisposableEffect onDispose { }
+        var lastShakeAt = 0L
+        val listener = object : android.hardware.SensorEventListener {
+            override fun onSensorChanged(event: android.hardware.SensorEvent?) {
+                val values = event?.values ?: return
+                val gx = values[0] / android.hardware.SensorManager.GRAVITY_EARTH
+                val gy = values[1] / android.hardware.SensorManager.GRAVITY_EARTH
+                val gz = values[2] / android.hardware.SensorManager.GRAVITY_EARTH
+                val gForce = kotlin.math.sqrt(gx * gx + gy * gy + gz * gz)
+                if (gForce > 2.6f) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastShakeAt > 1200L) {
+                        lastShakeAt = now
+                        vm.lockNow()
+                    }
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: android.hardware.Sensor?, accuracy: Int) = Unit
+        }
+        manager.registerListener(
+            listener,
+            sensor,
+            android.hardware.SensorManager.SENSOR_DELAY_UI,
+        )
+        onDispose { runCatching { manager.unregisterListener(listener) } }
     }
 
     // The direction is provided here, above every screen and Material component,
@@ -265,7 +302,55 @@ fun AppRoot(vm: VaultViewModel) {
                         )
                     }
                 }
+
+                // First run in the vault: a short tour of the main actions. It
+                // is shown once and never comes back after "got it" or skip.
+                if (vm.stage == Stage.Vault && !vm.tourSeen) {
+                    TourDialog(onDone = vm::finishTour)
+                }
             }
         }
     }
+}
+
+/**
+ * Short first-run tour, four plain sentences. Shown once inside the vault;
+ * "Skip" and "Got it" both mark it as seen.
+ */
+@Composable
+private fun TourDialog(onDone: () -> Unit) {
+    val strings = LocalStrings.current
+    var step by remember { mutableStateOf(0) }
+    val steps = listOf(
+        strings.tourStep1,
+        strings.tourStep2,
+        strings.tourStep3,
+        strings.tourStep4,
+    )
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(strings.tourTitle) },
+        text = {
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${step + 1} / ${steps.size}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(steps[step], style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    if (step < steps.lastIndex) step += 1 else onDone()
+                },
+            ) {
+                Text(if (step < steps.lastIndex) strings.tourNext else strings.tourDone)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDone) { Text(strings.tourSkip) }
+        },
+    )
 }

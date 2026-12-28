@@ -12,6 +12,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +83,7 @@ import ir.pestoo.myket.data.folderPath
 import ir.pestoo.myket.data.formatBytes
 import ir.pestoo.myket.data.queryFiles
 import ir.pestoo.myket.i18n.AppLocale
+import ir.pestoo.myket.i18n.Strings
 import ir.pestoo.myket.ui.FilterChip
 import ir.pestoo.myket.ui.LocalStrings
 import ir.pestoo.myket.ui.ModalSheet
@@ -100,6 +104,32 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Switch
 import androidx.compose.foundation.combinedClickable
+
+/**
+ * Colour palette for file tags. Index 0 is "no colour"; 1..7 are the fixed
+ * palette the metadata stores, matching COLOR_TAG_COUNT.
+ */
+internal val TAG_COLORS: List<Color> = listOf(
+    Color.Transparent,
+    Color(0xFFE53935),
+    Color(0xFFFB8C00),
+    Color(0xFFFDD835),
+    Color(0xFF43A047),
+    Color(0xFF1E88E5),
+    Color(0xFF8E24AA),
+    Color(0xFFD81B60),
+)
+
+internal fun colorTagLabel(index: Int, strings: Strings): String = when (index) {
+    1 -> strings.colorRed
+    2 -> strings.colorOrange
+    3 -> strings.colorYellow
+    4 -> strings.colorGreen
+    5 -> strings.colorBlue
+    6 -> strings.colorPurple
+    7 -> strings.colorPink
+    else -> strings.colorNone
+}
 
 private fun iconFor(kind: FileKind): Int = when (kind) {
     FileKind.IMAGE -> R.drawable.ic_image
@@ -155,6 +185,25 @@ fun VaultScreen(
     var moreOpen by remember { mutableStateOf(false) }
     var actionFor by remember { mutableStateOf<VaultFile?>(null) }
     var importOutcome by remember { mutableStateOf<ImportOutcome?>(null) }
+
+    // --- 2.3: selection, rename, colour tags, folder locks, folder passcode ---
+    var selection by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var selecting by remember { mutableStateOf(false) }
+    val selectionMode = selecting
+    var renameFor by remember { mutableStateOf<VaultFile?>(null) }
+    var colorFor by remember { mutableStateOf<VaultFile?>(null) }
+    var bulkMoveOpen by remember { mutableStateOf(false) }
+    var bulkColorOpen by remember { mutableStateOf(false) }
+    var bulkPurgeOpen by remember { mutableStateOf(false) }
+    var folderMenuFor by remember { mutableStateOf<VaultFolder?>(null) }
+    var folderPasscodeFor by remember { mutableStateOf<VaultFolder?>(null) }
+    var renameFolderFor by remember { mutableStateOf<VaultFolder?>(null) }
+
+    // Selection only makes sense for files that are still visible; leaving the
+    // view (scope, folder, search) drops it so nothing hidden gets acted on.
+    LaunchedEffect(vm.scope, vm.currentFolderId, vm.search, vm.favoritesOnly) {
+        selection = emptySet()
+    }
 
     // Deleting the user's own photos must go through the OS dialog. The picked
     // URIs are DocumentsProvider URIs, so they must be mapped back to MediaStore
@@ -338,7 +387,18 @@ fun VaultScreen(
                     .height(52.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (vm.currentFolderId != null && vm.scope == Scope.ACTIVE) {
+                if (selectionMode) {
+                    IconButton(onClick = {
+                        selectionMode = false
+                        selection = emptySet()
+                    }) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = strings.cancel,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else if (vm.currentFolderId != null && vm.scope == Scope.ACTIVE) {
                     IconButton(onClick = {
                         vm.openFolder(breadcrumb.getOrNull(breadcrumb.size - 2)?.id)
                     }) {
@@ -352,6 +412,7 @@ fun VaultScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = when {
+                            selectionMode -> strings.selectedCount(selection.size)
                             vm.scope == Scope.TRASH -> strings.trash
                             vm.favoritesOnly -> strings.favorites
                             breadcrumb.isNotEmpty() -> breadcrumb.last().name
@@ -361,41 +422,100 @@ fun VaultScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = "${strings.itemsCount(visible.size)}  ·  " +
-                            formatBytes(visible.sumOf { it.size }, vm.locale == AppLocale.FA),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+                    if (!selectionMode) {
+                        Text(
+                            text = "${strings.itemsCount(visible.size)}  ·  " +
+                                formatBytes(visible.sumOf { it.size }, vm.locale == AppLocale.FA),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
-                IconButton(onClick = { gridMode = !gridMode }) {
-                    Icon(
-                        painter = painterResource(
-                            if (gridMode) R.drawable.ic_view_list else R.drawable.ic_view_grid,
-                        ),
-                        contentDescription = if (gridMode) strings.viewList else strings.viewGrid,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onSettings) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = strings.settings,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = onLock) {
-                    Icon(
-                        Icons.Filled.Lock,
-                        contentDescription = strings.lockNow,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (selectionMode) {
+                    IconButton(onClick = {
+                        val all = visible.map { it.id }.toSet()
+                        selection = if (selection.containsAll(all)) emptySet() else all
+                    }) {
+                        Icon(
+                            Icons.Filled.List,
+                            contentDescription = strings.selectAll,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else {
+                    IconButton(onClick = { gridMode = !gridMode }) {
+                        Icon(
+                            painter = painterResource(
+                                if (gridMode) R.drawable.ic_view_list else R.drawable.ic_view_grid,
+                            ),
+                            contentDescription = if (gridMode) strings.viewList else strings.viewGrid,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onSettings) {
+                        Icon(
+                            Icons.Filled.Settings,
+                            contentDescription = strings.settings,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = onLock) {
+                        Icon(
+                            Icons.Filled.Lock,
+                            contentDescription = strings.lockNow,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(4.dp))
 
+            if (selectionMode) {
+                // Bulk actions: everything acts on the visible selection only.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        text = if (vm.scope == Scope.TRASH) strings.bulkRestore else strings.bulkTrash,
+                        selected = false,
+                        onClick = {
+                            val ids = selection
+                            if (vm.scope == Scope.TRASH) vm.restoreSelected(ids) else vm.trashSelected(ids)
+                            selecting = false
+                            selection = emptySet()
+                        },
+                    )
+                    FilterChip(
+                        text = strings.bulkFavorite,
+                        selected = false,
+                        onClick = { vm.favoriteSelected(selection, true) },
+                    )
+                    FilterChip(
+                        text = strings.bulkMove,
+                        selected = false,
+                        onClick = { bulkMoveOpen = true },
+                    )
+                    FilterChip(
+                        text = strings.bulkColor,
+                        selected = false,
+                        onClick = { bulkColorOpen = true },
+                    )
+                    if (vm.scope == Scope.TRASH) {
+                        FilterChip(
+                            text = strings.bulkDelete,
+                            selected = false,
+                            onClick = { bulkPurgeOpen = true },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            } else {
             // ---- search + two compact actions ----
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -473,15 +593,25 @@ fun VaultScreen(
                     active = vm.deleteOriginals || vm.kinds.isNotEmpty(),
                 )
             }
+            } // end !selectionMode
 
-            if (children.isNotEmpty()) {
+            if (!selectionMode && children.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(end = 4.dp),
                 ) {
                     items(children, key = { it.id }) { folder ->
-                        FolderCard(folder = folder, onClick = { vm.openFolder(folder.id) })
+                        FolderCard(
+                            folder = folder,
+                            onClick = {
+                                vm.requestOpenFolder(folder.id) { locked ->
+                                    folderPasscodeFor = locked
+                                }
+                            },
+                            onLongClick = { folderMenuFor = folder },
+                            onUnlock = { folderMenuFor = folder },
+                        )
                     }
                 }
             }
@@ -543,10 +673,22 @@ fun VaultScreen(
                             vm = vm,
                             file = file,
                             locale = vm.locale,
-                            onLongClick = { actionFor = file },
+                            selected = file.id in selection,
+                            selectionMode = selectionMode,
+                            onLongClick = {
+                                if (selectionMode) {
+                                    selection = if (file.id in selection) selection - file.id else selection + file.id
+                                } else {
+                                    actionFor = file
+                                }
+                            },
                             onClick = {
-                                val index = mediaFiles.indexOfFirst { it.id == file.id }
-                                if (index >= 0) viewerIndex = index else detail = file
+                                if (selectionMode) {
+                                    selection = if (file.id in selection) selection - file.id else selection + file.id
+                                } else {
+                                    val index = mediaFiles.indexOfFirst { it.id == file.id }
+                                    if (index >= 0) viewerIndex = index else detail = file
+                                }
                             },
                         )
                     }
@@ -561,10 +703,22 @@ fun VaultScreen(
                         FileRow(
                             file = file,
                             locale = vm.locale,
-                            onLongClick = { actionFor = file },
+                            selected = file.id in selection,
+                            selectionMode = selectionMode,
+                            onLongClick = {
+                                if (selectionMode) {
+                                    selection = if (file.id in selection) selection - file.id else selection + file.id
+                                } else {
+                                    actionFor = file
+                                }
+                            },
                             onClick = {
-                                val index = mediaFiles.indexOfFirst { it.id == file.id }
-                                if (index >= 0) viewerIndex = index else detail = file
+                                if (selectionMode) {
+                                    selection = if (file.id in selection) selection - file.id else selection + file.id
+                                } else {
+                                    val index = mediaFiles.indexOfFirst { it.id == file.id }
+                                    if (index >= 0) viewerIndex = index else detail = file
+                                }
                             },
                         )
                     }
@@ -572,7 +726,7 @@ fun VaultScreen(
             }
         }
 
-        if (vm.scope == Scope.ACTIVE) {
+        if (vm.scope == Scope.ACTIVE && !selectionMode) {
             Surface(
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.primary,
@@ -658,8 +812,145 @@ fun VaultScreen(
                 onOpen = { index -> viewerIndex = index },
                 onDetails = { detail = file },
                 onTransfer = { transferFor = file },
+                onRename = {
+                    renameFor = file
+                    actionFor = null
+                },
+                onColor = {
+                    colorFor = file
+                    actionFor = null
+                },
+                onSelect = {
+                    selecting = true
+                    selection = setOf(file.id)
+                    actionFor = null
+                },
                 onDismiss = { actionFor = null },
             )
+        }
+
+        // ---- 2.3 sheets: rename, colour, folder lock, bulk, passcode ----
+        renameFor?.let { file ->
+            RenameSheet(
+                initialName = file.name,
+                onDismiss = { renameFor = null },
+                onApply = { entered ->
+                    vm.renameFile(file.id, entered) { ok ->
+                        if (ok) renameFor = null
+                    }
+                },
+                onError = { vm.showMessage(strings.renameFailed) },
+            )
+        }
+
+        colorFor?.let { file ->
+            ColorTagSheet(
+                current = file.colorTag,
+                onDismiss = { colorFor = null },
+                onPick = { color ->
+                    vm.updateColorTag(file.id, color)
+                    colorFor = null
+                },
+            )
+        }
+
+        folderMenuFor?.let { folder ->
+            FolderActionSheet(
+                folder = folder,
+                onDismiss = { folderMenuFor = null },
+                onToggleLock = {
+                    vm.updateFolderLocked(folder.id, !folder.locked)
+                    folderMenuFor = null
+                    if (folder.locked) vm.showMessage(strings.folderUnlocked)
+                },
+                onOpen = {
+                    folderMenuFor = null
+                    vm.requestOpenFolder(folder.id) { locked -> folderPasscodeFor = locked }
+                },
+                onRename = {
+                    renameFolderFor = folder
+                    folderMenuFor = null
+                },
+            )
+        }
+
+        renameFolderFor?.let { folder ->
+            RenameFolderSheet(
+                initialName = folder.name,
+                onDismiss = { renameFolderFor = null },
+                onApply = { name ->
+                    vm.renameFolder(folder.id, name)
+                    renameFolderFor = null
+                },
+            )
+        }
+
+        folderPasscodeFor?.let { folder ->
+            ConfirmPasscodeSheet(
+                method = vm.lockMethod,
+                title = strings.folderPasscodeTitle,
+                message = strings.folderPasscodeBody,
+                onDismiss = {
+                    folderPasscodeFor = null
+                    vm.cancelLockedFolder()
+                },
+                onVerify = { candidate, result -> vm.verifyPasscode(candidate, result) },
+                onConfirmed = {
+                    folderPasscodeFor = null
+                    vm.confirmLockedFolder()
+                },
+            )
+        }
+
+        if (bulkMoveOpen) {
+            BulkMoveSheet(
+                folders = vm.folders,
+                onDismiss = { bulkMoveOpen = false },
+                onPick = { target ->
+                    vm.moveSelected(selection, target)
+                    bulkMoveOpen = false
+                    selecting = false
+                    selection = emptySet()
+                },
+            )
+        }
+
+        if (bulkColorOpen) {
+            BulkColorSheet(
+                onDismiss = { bulkColorOpen = false },
+                onPick = { color ->
+                    vm.colorSelected(selection, color)
+                    bulkColorOpen = false
+                    selecting = false
+                    selection = emptySet()
+                },
+            )
+        }
+
+        if (bulkPurgeOpen) {
+            ModalSheet(onDismiss = { bulkPurgeOpen = false }) {
+                SheetHandle()
+                Text(strings.bulkDelete, style = MaterialTheme.typography.headlineSmall)
+                NoticeBox(strings.bulkDeleteConfirm, warning = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton(
+                        text = strings.cancel,
+                        onClick = { bulkPurgeOpen = false },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PrimaryButton(
+                        text = strings.bulkDelete,
+                        danger = true,
+                        onClick = {
+                            vm.purgeSelected(selection)
+                            bulkPurgeOpen = false
+                            selecting = false
+                            selection = emptySet()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
 
         if (moreOpen) {
@@ -683,6 +974,11 @@ fun VaultScreen(
                 onSort = {
                     moreOpen = false
                     sortOpen = true
+                },
+                onSelect = {
+                    moreOpen = false
+                    selecting = true
+                    selection = emptySet()
                 },
                 onDismiss = { moreOpen = false },
             )
@@ -923,8 +1219,15 @@ private fun FilterSheet(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun FolderCard(folder: VaultFolder, onClick: () -> Unit) {
+private fun FolderCard(
+    folder: VaultFolder,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onUnlock: () -> Unit,
+) {
+    val strings = LocalStrings.current
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -932,30 +1235,60 @@ private fun FolderCard(folder: VaultFolder, onClick: () -> Unit) {
             .width(112.dp)
             .height(84.dp)
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_folder),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(26.dp),
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = folder.name,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (folder.locked) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = strings.folderLocked,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_folder),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (folder.locked) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        .clickable(onClick = onUnlock),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = strings.unlockFolder,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -965,13 +1298,20 @@ private fun FolderCard(folder: VaultFolder, onClick: () -> Unit) {
 private fun FileRow(
     file: VaultFile,
     locale: AppLocale,
+    selected: Boolean,
+    selectionMode: Boolean,
     onLongClick: () -> Unit,
     onClick: () -> Unit,
 ) {
     val kind = detectKind(file.mime, file.name)
+    val tagColor = TAG_COLORS.getOrElse(file.colorTag) { Color.Transparent }
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
@@ -981,6 +1321,23 @@ private fun FileRow(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) {
+                        Text("✓", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+            }
             Box(
                 modifier = Modifier
                     .size(46.dp)
@@ -993,6 +1350,15 @@ private fun FileRow(
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(24.dp),
+                )
+            }
+            if (file.colorTag > 0) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(width = 4.dp, height = 34.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(tagColor),
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -1233,10 +1599,13 @@ private fun FileTile(
     vm: VaultViewModel,
     file: VaultFile,
     locale: AppLocale,
+    selected: Boolean,
+    selectionMode: Boolean,
     onLongClick: () -> Unit,
     onClick: () -> Unit,
 ) {
     val kind = detectKind(file.mime, file.name)
+    val tagColor = TAG_COLORS.getOrElse(file.colorTag) { Color.Transparent }
     var thumb by remember(file.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
 
     LaunchedEffect(file.id) {
@@ -1248,7 +1617,11 @@ private fun FileTile(
     Column {
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -1271,6 +1644,34 @@ private fun FileTile(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(30.dp),
                     )
+                }
+                if (file.colorTag > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(6.dp)
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(tagColor),
+                    )
+                }
+                if (selectionMode) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) {
+                            Text("✓", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                 }
                 if (kind == FileKind.VIDEO) {
                     Text(
@@ -1363,6 +1764,7 @@ private fun TransferSheet(
                             val intent = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/octet-stream"
                                 putExtra(Intent.EXTRA_STREAM, uri)
+                                putExtra(Intent.EXTRA_TEXT, strings.sharePackageNote)
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
                             vm.beginExternalIntent()
@@ -1438,6 +1840,7 @@ private fun MoreActionsSheet(
     onReceive: () -> Unit,
     onFilter: () -> Unit,
     onSort: () -> Unit,
+    onSelect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -1448,6 +1851,7 @@ private fun MoreActionsSheet(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SecondaryButton(text = strings.newFolder, onClick = onNewFolder)
+            SecondaryButton(text = strings.selectMode, onClick = onSelect)
             SecondaryButton(text = strings.receiveFile, onClick = onReceive)
             SecondaryButton(
                 text = "${strings.filters}  (${vm.kinds.size})",
@@ -1504,6 +1908,9 @@ private fun FileActionSheet(
     onOpen: (Int) -> Unit,
     onDetails: () -> Unit,
     onTransfer: () -> Unit,
+    onRename: () -> Unit,
+    onColor: () -> Unit,
+    onSelect: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val strings = LocalStrings.current
@@ -1548,6 +1955,9 @@ private fun FileActionSheet(
                     onDismiss()
                 },
             )
+            SecondaryButton(text = strings.rename, onClick = onRename)
+            SecondaryButton(text = strings.colorTag, onClick = onColor)
+            SecondaryButton(text = strings.selectMode, onClick = onSelect)
             SecondaryButton(
                 text = strings.transfer,
                 onClick = {
@@ -1584,5 +1994,212 @@ private fun FileActionSheet(
         }
 
         TextButtonRow(text = strings.cancel, onClick = onDismiss)
+    }
+}
+
+// --------------------------------------------------------------- 2.3 sheets
+
+/** Renames a file; the extension is kept when the user leaves it out. */
+@Composable
+private fun RenameSheet(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onApply: (String) -> Unit,
+    onError: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    // Strip the extension so the user edits a clean name; the repository
+    // re-attaches it through keepOriginalExtension.
+    var name by remember {
+        mutableStateOf(initialName.substringBeforeLast('.', initialName))
+    }
+    var working by remember { mutableStateOf(false) }
+
+    ModalSheet(onDismiss = onDismiss) {
+        SheetHandle()
+        Text(strings.rename, style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = name,
+            onValueChange = { if (it.length <= 120) name = it },
+            singleLine = true,
+            label = { Text(strings.rename) },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // Typing a slash or control character is refused here, before the
+        // repository sees it.
+        val valid = name.isNotBlank() && !name.contains('/') && !name.contains('\\')
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton(text = strings.cancel, onClick = onDismiss, modifier = Modifier.weight(1f))
+            PrimaryButton(
+                text = strings.renameApply,
+                enabled = valid && !working,
+                onClick = {
+                    working = true
+                    onApply(name.trim())
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/** Seven fixed colour tags plus "no colour". */
+@Composable
+private fun ColorTagSheet(
+    current: Int,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit,
+) {
+    val strings = LocalStrings.current
+    ModalSheet(onDismiss = onDismiss) {
+        SheetHandle()
+        Text(strings.colorTag, style = MaterialTheme.typography.headlineSmall)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..7).forEach { index ->
+                    val color = TAG_COLORS[index]
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (index == 0) MaterialTheme.colorScheme.surfaceVariant else color,
+                            )
+                            .clickable { onPick(index) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            index == 0 -> Text("✕", style = MaterialTheme.typography.labelSmall)
+                            index == current -> Text(
+                                "✓",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            else -> Unit
+                        }
+                    }
+                }
+            }
+            Text(
+                text = colorTagLabel(current, strings),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButtonRow(text = strings.cancel, onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun FolderActionSheet(
+    folder: VaultFolder,
+    onDismiss: () -> Unit,
+    onToggleLock: () -> Unit,
+    onOpen: () -> Unit,
+    onRename: () -> Unit,
+) {
+    val strings = LocalStrings.current
+    ModalSheet(onDismiss = onDismiss) {
+        SheetHandle()
+        Text(folder.name, style = MaterialTheme.typography.titleMedium)
+        if (folder.locked) {
+            Text(
+                strings.folderLocked,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton(text = strings.openFile, onClick = onOpen)
+            SecondaryButton(text = strings.rename, onClick = onRename)
+            if (folder.locked) {
+                SecondaryButton(text = strings.unlockFolder, onClick = onToggleLock)
+            } else {
+                PrimaryButton(text = strings.lockFolder, onClick = onToggleLock)
+            }
+        }
+        TextButtonRow(text = strings.cancel, onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun BulkMoveSheet(
+    folders: List<VaultFolder>,
+    onDismiss: () -> Unit,
+    onPick: (String?) -> Unit,
+) {
+    val strings = LocalStrings.current
+    ModalSheet(onDismiss = onDismiss) {
+        SheetHandle()
+        Text(strings.bulkMove, style = MaterialTheme.typography.headlineSmall)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SecondaryButton(text = strings.rootFolder, onClick = { onPick(null) })
+            folders.forEach { folder ->
+                SecondaryButton(text = folder.name, onClick = { onPick(folder.id) })
+            }
+        }
+        TextButtonRow(text = strings.cancel, onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun BulkColorSheet(
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit,
+) {
+    val strings = LocalStrings.current
+    ModalSheet(onDismiss = onDismiss) {
+        SheetHandle()
+        Text(strings.bulkColor, style = MaterialTheme.typography.headlineSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (0..7).forEach { index ->
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (index == 0) MaterialTheme.colorScheme.surfaceVariant else TAG_COLORS[index])
+                        .clickable { onPick(index) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (index == 0) Text("✕", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        TextButtonRow(text = strings.cancel, onClick = onDismiss)
+    }
+}
+
+@Composable
+private fun RenameFolderSheet(
+    initialName: String,
+    onDismiss: () -> Unit,
+    onApply: (String) -> Unit,
+) {
+    val strings = LocalStrings.current
+    var name by remember { mutableStateOf(initialName) }
+    ModalSheet(onDismiss = onDismiss) {
+        SheetHandle()
+        Text(strings.rename, style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = name,
+            onValueChange = { if (it.length <= 80) name = it },
+            singleLine = true,
+            label = { Text(strings.rename) },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val valid = name.isNotBlank() && !name.contains('/') && !name.contains('\\')
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton(text = strings.cancel, onClick = onDismiss, modifier = Modifier.weight(1f))
+            PrimaryButton(
+                text = strings.renameApply,
+                enabled = valid,
+                onClick = { onApply(name.trim()) },
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
