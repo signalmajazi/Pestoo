@@ -29,7 +29,7 @@ import javax.crypto.Cipher
  *
  * Pipeline:
  *
- *   (keys.json + meta.enc + blobs/*.enc) ──gzip──► ──AES-256-GCM──► one file
+ *   (keys.json + meta.enc + blobs) ──gzip──► ──AES-256-GCM──► one file
  *
  * File layout:
  *   "PESTOOBAK1"    10 bytes, magic + format version

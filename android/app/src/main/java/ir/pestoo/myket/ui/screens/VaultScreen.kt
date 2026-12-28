@@ -389,7 +389,7 @@ fun VaultScreen(
             ) {
                 if (selectionMode) {
                     IconButton(onClick = {
-                        selectionMode = false
+                        selecting = false
                         selection = emptySet()
                     }) {
                         Icon(
