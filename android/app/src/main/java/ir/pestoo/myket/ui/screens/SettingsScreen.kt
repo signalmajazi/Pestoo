@@ -40,6 +40,9 @@ import ir.pestoo.myket.i18n.AppLocale
 import ir.pestoo.myket.ui.FilterChip
 import ir.pestoo.myket.ui.InfoRow
 import ir.pestoo.myket.ui.LocalStrings
+import ir.pestoo.myket.ui.MenuGrid
+import ir.pestoo.myket.ui.MenuGridRow
+import ir.pestoo.myket.ui.MenuTile
 import ir.pestoo.myket.ui.ModalSheet
 import ir.pestoo.myket.ui.NoticeBox
 import ir.pestoo.myket.ui.PrimaryButton
@@ -60,6 +63,8 @@ import ir.pestoo.myket.data.FileKind
 import ir.pestoo.myket.data.storageByKind
 import ir.pestoo.myket.data.BackupPackage
 import ir.pestoo.myket.data.Jalali
+import ir.pestoo.myket.data.normalizeDigitsToAscii
+import ir.pestoo.myket.ui.SettingsPanel
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
@@ -68,8 +73,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-
-private enum class Panel { MAIN, PRIVACY, ABOUT }
 
 /** Jalali month names for the security log timestamps. */
 private val LOG_MONTHS = listOf(
@@ -114,14 +117,14 @@ private fun copyText(context: Context, text: String): Boolean = runCatching {
     clipboard != null
 }.getOrDefault(false)
 
-/** Opens Pestoo's page in Myket, falling back to the Myket website. */
+/** Opens Pestoo's page in Cafe Bazaar, falling back to the Bazaar website. */
 private fun openStorePage(context: Context) {
     val id = context.packageName
     val inStore = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id")).apply {
-        setPackage("ir.mservices.myket")
+        setPackage("com.farsitel.bazaar")
     }
     val anyStore = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$id"))
-    val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://myket.ir/app/$id"))
+    val web = Intent(Intent.ACTION_VIEW, Uri.parse("http://cafebazaar.ir/app/?id=$id&ref=share"))
     runCatching { context.startActivity(inStore) }
         .recoverCatching { context.startActivity(anyStore) }
         .recoverCatching { context.startActivity(web) }
@@ -132,7 +135,7 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val strings = LocalStrings.current
     val context = LocalContext.current
     val gate = remember { BiometricGate(context) }
-    var panel by remember { mutableStateOf(Panel.MAIN) }
+    val panel = vm.settingsPanel
     var confirmDelete by remember { mutableStateOf(false) }
     var passcodeSheet by remember { mutableStateOf(false) }
     var recoverySheet by remember { mutableStateOf(false) }
@@ -155,13 +158,13 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
         }
     }
 
-    if (panel == Panel.PRIVACY) {
-        PrivacyScreen(onBack = { panel = Panel.MAIN })
+    if (panel == SettingsPanel.PRIVACY) {
+        PrivacyScreen(onBack = { vm.openSettingsPanel(SettingsPanel.MAIN) })
         return
     }
 
-    if (panel == Panel.ABOUT) {
-        AboutScreen(onBack = { panel = Panel.MAIN })
+    if (panel == SettingsPanel.ABOUT) {
+        AboutScreen(onBack = { vm.openSettingsPanel(SettingsPanel.MAIN) })
         return
     }
 
@@ -485,8 +488,8 @@ fun SettingsScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 }
 
                 SettingsLink(strings.backupRestore) { backupSheet = true }
-                SettingsLink(strings.privacy) { panel = Panel.PRIVACY }
-                SettingsLink(strings.about) { panel = Panel.ABOUT }
+                SettingsLink(strings.privacy) { vm.openSettingsPanel(SettingsPanel.PRIVACY) }
+                SettingsLink(strings.about) { vm.openSettingsPanel(SettingsPanel.ABOUT) }
             }
 
             // Security log: timestamps of failed unlock attempts, never the
@@ -798,7 +801,8 @@ private fun DisguiseSheet(
         OutlinedTextField(
             value = value,
             onValueChange = { input ->
-                if (input.length <= 8 && input.all(Char::isDigit)) value = input
+                val ascii = normalizeDigitsToAscii(input)
+                if (ascii.length <= 8 && ascii.all(Char::isDigit)) value = ascii
             },
             singleLine = true,
             label = { Text(strings.disguiseCodeLabel) },
@@ -986,23 +990,31 @@ private fun BackupSheet(vm: VaultViewModel, onDismiss: () -> Unit) {
         when (mode) {
             "menu" -> {
                 Text(strings.backupRestore, style = MaterialTheme.typography.headlineSmall)
-                SecondaryButton(
-                    text = strings.backupExportTitle,
-                    onClick = {
-                        passphrase = ""
-                        error = null
-                        mode = "export"
-                    },
-                )
-                SecondaryButton(
-                    text = strings.backupRestoreTitle,
-                    onClick = {
-                        passphrase = ""
-                        error = null
-                        pickedUri = null
-                        mode = "restore"
-                    },
-                )
+                MenuGrid {
+                    MenuGridRow {
+                        MenuTile(
+                            text = strings.backupExportTitle,
+                            icon = androidx.compose.material.icons.Icons.Filled.Share,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                passphrase = ""
+                                error = null
+                                mode = "export"
+                            },
+                        )
+                        MenuTile(
+                            text = strings.backupRestoreTitle,
+                            icon = androidx.compose.material.icons.Icons.Filled.Refresh,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                passphrase = ""
+                                error = null
+                                pickedUri = null
+                                mode = "restore"
+                            },
+                        )
+                    }
+                }
                 TextButtonRow(text = strings.cancel, onClick = onDismiss)
             }
 

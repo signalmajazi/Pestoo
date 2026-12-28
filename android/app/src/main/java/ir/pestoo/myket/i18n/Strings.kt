@@ -110,6 +110,7 @@ interface Strings {
 
     // --- about & privacy (store ready) ---
     val aboutDev: String
+    val aboutDevCredit: String
     val supportTitle: String
     val autoLockDelay: String
     val autoLockImmediate: String
@@ -118,9 +119,7 @@ interface Strings {
     val autoLockHint: String
     val supportEmail: String
     val supportEmailBody: String
-    val supportChannel: String
     val supportBody: String
-    val supportEitaa: String
     val setupFailed: String
     val aboutContact: String
     val aboutFeatures: String
@@ -573,6 +572,7 @@ object Fa : Strings {
 
     override val buildLabel = "ساخت"
     override val aboutDev = "سازنده"
+    override val aboutDevCredit = "ساخته شده ❤️ توسط سیگنال مجازی"
     override val supportTitle = "تماس و پشتیبانی"
     override val autoLockDelay = "قفل خودکار"
     override val autoLockImmediate = "فوری"
@@ -583,11 +583,8 @@ object Fa : Strings {
     override val supportEmail = "پشتیبانی با ایمیل"
     override val supportEmailBody =
         "می‌توانی مشکل یا پیشنهادت را با ایمیل هم بفرستی. هر پیام خوانده و پاسخ داده می‌شود."
-    override val supportChannel = "کانال ایتا"
-
     override val supportBody =
-        "برای پرسش، پیشنهاد یا گزارش مشکل از کانال ایتای پستو پیام بده. پاسخ در همان کانال داده می‌شود."
-    override val supportEitaa = "کانال ایتا"
+        "برای پرسش، پیشنهاد یا گزارش مشکل به پستو ایمیل بزن. هر پیام خوانده و پاسخ داده می‌شود."
     override val setupFailed =
         "ساختن مخزن کامل نشد. برنامه را یک بار ببند و دوباره باز کن و رمز را از نو بزن."
     override val aboutContact = "تماس و پشتیبانی"
@@ -689,7 +686,7 @@ object Fa : Strings {
         "عکس گرفتن از برنامه $minutes دقیقهٔ دیگر خودکار بسته می‌شود. تا آن موقع محتوای مخزن هم قابل عکس‌برداری است، پس عکس‌ها را همین حالا بگیر."
     }
     override val screenshotTurnOnBody =
-        "برای گذاشتن عکس در مایکت باید بتوانی از صفحهٔ برنامه عکس بگیری. پستو معمولاً جلوی عکس و ضبط صفحه را می‌گیرد. با روشن‌کردن این گزینه، ۱۰ دقیقه می‌توانی عکس بگیری و بعد خودکار خاموش می‌شود تا محتوای مخزن لو نرود."
+        "برای گذاشتن عکس در بازار باید بتوانی از صفحهٔ برنامه عکس بگیری. پستو معمولاً جلوی عکس و ضبط صفحه را می‌گیرد. با روشن‌کردن این گزینه، ۱۰ دقیقه می‌توانی عکس بگیری و بعد خودکار خاموش می‌شود تا محتوای مخزن لو نرود."
     override val screenshotTurnOffBody =
         "با خاموش‌کردن این گزینه، عکس‌برداری و ضبط صفحه از پستو دوباره بسته می‌شود."
     override val screenshotOn = "عکس‌برداری از برنامه تا ۱۰ دقیقه آزاد شد."
@@ -927,11 +924,11 @@ object Fa : Strings {
     override val slideshow = "پخش اسلایدی"
     override val slideshowStop = "توقف"
     override val rateApp = "امتیاز به پستو"
-    override val rateAppHint = "اگر از پستو راضی هستی، در مایکت ۵ ستاره بده."
+    override val rateAppHint = "اگر از پستو راضی هستی، در بازار اندروید ۵ ستاره بده."
     override val inviteFriend = "دعوت از دوست"
     override val inviteFriendHint = "لینک یا متن دعوت را برای دوستت بفرست."
     override val inviteMessage =
-        "پستو؛ گالری و فایل خصوصی و رمزگذاری‌شده روی گوشی. نسخهٔ اندرویدش را از مایکت نصب کن."
+        "«پستو-گالری مخفی» را در بازار اندروید ببین:\nhttp://cafebazaar.ir/app/?id=ir.pestoo.myket&ref=share"
     override val shareMessage = "پیام آماده برای فایل‌های پستو"
     override val copiedShareMessage = "پیام کپی شد"
     override val tourTitle = "آشنایی کوتاه با پستو"
@@ -967,7 +964,7 @@ object Fa : Strings {
     override val transferNeedApp = "برای باز کردن این پکیج، پستو باید نصب باشد."
     override val transferOpenInPestoo = "این فایل با پستو باز می‌شود."
     override val sharePackageNote =
-        "فایل‌های .pestoo فقط با پستو باز می‌شوند. پستو را از مایکت نصب کن."
+        "فایل‌های .pestoo فقط با پستو باز می‌شوند. پستو را از بازار یا مایکت نصب کن:\nhttp://cafebazaar.ir/app/?id=ir.pestoo.myket&ref=share"
 
     override fun fileCount(count: Int) = "${toFa(count)} فایل"
     override fun addedCount(count: Int) = "${toFa(count)} فایل اضافه شد"
@@ -1082,6 +1079,7 @@ object En : Strings {
 
     override val buildLabel = "Build"
     override val aboutDev = "Developer"
+    override val aboutDevCredit = "Made with ❤️ by Signal Majazi"
     override val supportTitle = "Contact and support"
     override val autoLockDelay = "Auto-lock"
     override val autoLockImmediate = "Immediately"
@@ -1092,11 +1090,8 @@ object En : Strings {
     override val supportEmail = "Email support"
     override val supportEmailBody =
         "You can also send a problem or suggestion by email. Every message is read and answered."
-    override val supportChannel = "Eitaa channel"
-
     override val supportBody =
-        "For questions, suggestions or bug reports, message the Pestoo Eitaa channel. Replies are posted there."
-    override val supportEitaa = "Eitaa channel"
+        "For questions, suggestions or bug reports, email Pestoo. Every message is read and answered."
     override val setupFailed =
         "The vault could not be finished. Close the app, open it again and set the passcode once more."
     override val aboutContact = "Contact and support"
@@ -1198,7 +1193,7 @@ object En : Strings {
         "Screenshots stay allowed for $minutes more minutes, then switch off automatically. The vault contents can be captured during that time, so take the photos now."
     }
     override val screenshotTurnOnBody =
-        "Myket needs screenshots of the app, but Pestoo normally blocks screenshots and screen recording. Turning this on allows them for 10 minutes; then it switches itself off so the vault is never left exposed."
+        "Cafe Bazaar needs screenshots of the app, but Pestoo normally blocks screenshots and screen recording. Turning this on allows them for 10 minutes; then it switches itself off so the vault is never left exposed."
     override val screenshotTurnOffBody =
         "Turning this off blocks screenshots and screen recording of Pestoo again."
     override val screenshotOn = "Screenshots are allowed for the next 10 minutes."
@@ -1434,11 +1429,11 @@ object En : Strings {
     override val slideshow = "Slideshow"
     override val slideshowStop = "Stop"
     override val rateApp = "Rate Pestoo"
-    override val rateAppHint = "If Pestoo works for you, give it 5 stars on Myket."
+    override val rateAppHint = "If Pestoo works for you, give it 5 stars on Cafe Bazaar."
     override val inviteFriend = "Invite a friend"
     override val inviteFriendHint = "Send your invite message or link to a friend."
     override val inviteMessage =
-        "Pestoo — a private, encrypted gallery and file vault on your phone. Get it on Myket."
+        "«پستو-گالری مخفی» را در بازار اندروید ببین:\nhttp://cafebazaar.ir/app/?id=ir.pestoo.myket&ref=share"
     override val shareMessage = "Ready-made message for Pestoo files"
     override val copiedShareMessage = "Message copied"
     override val tourTitle = "A quick tour of Pestoo"
@@ -1474,7 +1469,7 @@ object En : Strings {
     override val transferNeedApp = "Pestoo must be installed to open this package."
     override val transferOpenInPestoo = "This file opens with Pestoo."
     override val sharePackageNote =
-        ".pestoo files open only with Pestoo. Install Pestoo from Myket."
+        ".pestoo files open only with Pestoo. Install Pestoo from Cafe Bazaar or Myket:\nhttp://cafebazaar.ir/app/?id=ir.pestoo.myket&ref=share"
 
     override fun fileCount(count: Int) = if (count == 1) "1 file" else "$count files"
     override fun addedCount(count: Int) = if (count == 1) "1 file added" else "$count files added"

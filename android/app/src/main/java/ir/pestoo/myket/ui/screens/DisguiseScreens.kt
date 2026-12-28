@@ -138,8 +138,9 @@ internal fun SecretCodeDialog(
                         if (entered.length < 8) {
                             entered += digit
                             wrong = false
-                            if (entered.length == secretCode.length) {
-                                if (entered == secretCode) onCorrect() else wrong = true
+                            val expected = ir.pestoo.myket.data.normalizeDigitsToAscii(secretCode)
+                            if (entered.length == expected.length) {
+                                if (entered == expected) onCorrect() else wrong = true
                             }
                         }
                     },

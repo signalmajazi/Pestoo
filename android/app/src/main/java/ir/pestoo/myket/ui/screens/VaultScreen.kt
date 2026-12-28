@@ -11,6 +11,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -37,11 +38,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +94,9 @@ import ir.pestoo.myket.i18n.AppLocale
 import ir.pestoo.myket.i18n.Strings
 import ir.pestoo.myket.ui.FilterChip
 import ir.pestoo.myket.ui.LocalStrings
+import ir.pestoo.myket.ui.MenuGrid
+import ir.pestoo.myket.ui.MenuGridRow
+import ir.pestoo.myket.ui.MenuTile
 import ir.pestoo.myket.ui.ModalSheet
 import ir.pestoo.myket.ui.NoticeBox
 import ir.pestoo.myket.ui.PrimaryButton
@@ -177,7 +188,7 @@ fun VaultScreen(
     var newFolderOpen by remember { mutableStateOf(false) }
     var sortOpen by remember { mutableStateOf(false) }
     var filterOpen by remember { mutableStateOf(false) }
-    var gridMode by remember { mutableStateOf(true) }
+    val gridMode = vm.gridMode
     var viewerIndex by remember { mutableStateOf<Int?>(null) }
     var transferFor by remember { mutableStateOf<VaultFile?>(null) }
     var importOpen by remember { mutableStateOf(false) }
@@ -444,7 +455,7 @@ fun VaultScreen(
                         )
                     }
                 } else {
-                    IconButton(onClick = { gridMode = !gridMode }) {
+                    IconButton(onClick = vm::toggleGridMode) {
                         Icon(
                             painter = painterResource(
                                 if (gridMode) R.drawable.ic_view_list else R.drawable.ic_view_grid,
@@ -758,20 +769,33 @@ fun VaultScreen(
             ModalSheet(onDismiss = { sortOpen = false }) {
                 SheetHandle()
                 Text(strings.sortBy, style = MaterialTheme.typography.headlineSmall)
-                SortKey.entries.forEach { key ->
-                    val label = when (key) {
-                        SortKey.NAME -> strings.sortName
-                        SortKey.SIZE -> strings.sortSize
-                        SortKey.DATE -> strings.sortDate
+                MenuGrid {
+                    MenuGridRow {
+                        SortKey.entries.forEach { key ->
+                            val label = when (key) {
+                                SortKey.NAME -> strings.sortName
+                                SortKey.SIZE -> strings.sortSize
+                                SortKey.DATE -> strings.sortDate
+                            }
+                            val icon = when (key) {
+                                SortKey.NAME -> Icons.Filled.List
+                                SortKey.SIZE -> Icons.Filled.Info
+                                SortKey.DATE -> Icons.Filled.DateRange
+                            }
+                            MenuTile(
+                                text = label,
+                                icon = icon,
+                                selected = vm.sort == key,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    vm.updateSort(key)
+                                    sortOpen = false
+                                },
+                            )
+                        }
                     }
-                    SecondaryButton(
-                        text = if (vm.sort == key) "✓  $label" else label,
-                        onClick = {
-                            vm.updateSort(key)
-                            sortOpen = false
-                        },
-                    )
                 }
+                TextButtonRow(text = strings.cancel, onClick = { sortOpen = false })
             }
         }
 
@@ -1166,17 +1190,25 @@ private fun FilterSheet(
         SheetHandle()
         Text(strings.filters, style = MaterialTheme.typography.headlineSmall)
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MenuGrid {
             options.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MenuGridRow {
                     pair.forEach { (kind, label) ->
-                        Box(Modifier.weight(1f)) {
-                            FilterChip(
-                                text = label,
-                                selected = kind in vm.kinds,
-                                onClick = { vm.toggleKind(kind) },
-                            )
+                        val iconRes = when (kind) {
+                            FileKind.IMAGE -> R.drawable.ic_image
+                            FileKind.VIDEO -> R.drawable.ic_video
+                            FileKind.AUDIO -> R.drawable.ic_audio
+                            FileKind.DOCUMENT -> R.drawable.ic_document
+                            FileKind.ARCHIVE -> R.drawable.ic_archive
+                            FileKind.OTHER -> R.drawable.ic_file
                         }
+                        MenuTile(
+                            text = label,
+                            painter = painterResource(iconRes),
+                            selected = kind in vm.kinds,
+                            modifier = Modifier.weight(1f),
+                            onClick = { vm.toggleKind(kind) },
+                        )
                     }
                     if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
@@ -1506,36 +1538,66 @@ private fun FileDetailSheet(
         }
 
         if (!moveOpen) {
-            SecondaryButton(
-                text = strings.openWith,
-                onClick = {
-                    vm.prepareForOpen(file) { cached ->
-                        if (cached == null) return@prepareForOpen
-                        runCatching {
-                            val uri = FileProvider.getUriForFile(
-                                context,
-                                "${context.packageName}.fileprovider",
-                                cached,
-                            )
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, file.mime)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            MenuGrid {
+                MenuGridRow {
+                    MenuTile(
+                        text = strings.openWith,
+                        painter = painterResource(R.drawable.ic_open),
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            vm.prepareForOpen(file) { cached ->
+                                if (cached == null) return@prepareForOpen
+                                runCatching {
+                                    val uri = FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        cached,
+                                    )
+                                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(uri, file.mime)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    vm.beginExternalIntent()
+                                    context.startActivity(Intent.createChooser(intent, null))
+                                }
                             }
-                            vm.beginExternalIntent()
-                            context.startActivity(Intent.createChooser(intent, null))
-                        }
+                        },
+                    )
+                    MenuTile(
+                        text = if (file.favorite) strings.favoriteRemove else strings.favoriteAdd,
+                        icon = Icons.Filled.Favorite,
+                        selected = file.favorite,
+                        modifier = Modifier.weight(1f),
+                        onClick = { vm.toggleFavorite(file.id); onDismiss() },
+                    )
+                }
+                MenuGridRow {
+                    MenuTile(
+                        text = strings.transfer,
+                        icon = Icons.Filled.Share,
+                        modifier = Modifier.weight(1f),
+                        onClick = onTransfer,
+                    )
+                    MenuTile(
+                        text = strings.moveTo,
+                        painter = painterResource(R.drawable.ic_folder),
+                        modifier = Modifier.weight(1f),
+                        onClick = { moveOpen = true },
+                    )
+                }
+                if (file.deletedAt != null) {
+                    MenuGridRow {
+                        MenuTile(
+                            text = strings.restore,
+                            icon = Icons.Filled.Refresh,
+                            modifier = Modifier.weight(1f),
+                            onClick = { vm.restoreFile(file.id); onDismiss() },
+                        )
+                        Spacer(Modifier.weight(1f))
                     }
-                },
-            )
-            SecondaryButton(
-                text = if (file.favorite) strings.favoriteRemove else strings.favoriteAdd,
-                onClick = { vm.toggleFavorite(file.id); onDismiss() },
-            )
-            SecondaryButton(text = strings.transfer, onClick = onTransfer)
-            SecondaryButton(text = strings.moveTo, onClick = { moveOpen = true })
-
+                }
+            }
             if (file.deletedAt != null) {
-                SecondaryButton(text = strings.restore, onClick = { vm.restoreFile(file.id); onDismiss() })
                 PrimaryButton(
                     text = strings.delete,
                     danger = true,
@@ -1551,19 +1613,64 @@ private fun FileDetailSheet(
             TextButtonRow(text = strings.cancel, onClick = onDismiss)
         } else {
             Text(strings.moveTo, style = MaterialTheme.typography.titleMedium)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SecondaryButton(
-                    text = strings.rootFolder,
-                    onClick = { vm.moveFile(file.id, null); onDismiss() },
-                )
-                folders.forEach { folder ->
-                    SecondaryButton(
-                        text = folder.name,
-                        onClick = { vm.moveFile(file.id, folder.id); onDismiss() },
-                    )
-                }
-            }
+            FolderPickerGrid(
+                folders = folders,
+                rootLabel = strings.rootFolder,
+                onPick = { id -> vm.moveFile(file.id, id); onDismiss() },
+            )
             TextButtonRow(text = strings.back, onClick = { moveOpen = false })
+        }
+    }
+}
+
+/** Two-column folder picker used by "move to" and bulk move sheets. */
+@Composable
+private fun FolderPickerGrid(
+    folders: List<VaultFolder>,
+    rootLabel: String,
+    onPick: (String?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val entries = buildList {
+            add(null as String? to rootLabel)
+            folders.forEach { add(it.id to it.name) }
+        }
+        entries.chunked(2).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { (id, name) ->
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onPick(id) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (id == null) R.drawable.ic_key else R.drawable.ic_folder,
+                                ),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -1849,44 +1956,74 @@ private fun MoreActionsSheet(
         SheetHandle()
         Text(strings.moreActions, style = MaterialTheme.typography.headlineSmall)
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton(text = strings.newFolder, onClick = onNewFolder)
-            SecondaryButton(text = strings.selectMode, onClick = onSelect)
-            SecondaryButton(text = strings.receiveFile, onClick = onReceive)
-            SecondaryButton(
-                text = "${strings.filters}  (${vm.kinds.size})",
-                onClick = onFilter,
-            )
-            SecondaryButton(
-                text = "${strings.sortBy}  ·  ${when (vm.sort) {
-                    SortKey.NAME -> strings.sortName
-                    SortKey.SIZE -> strings.sortSize
-                    SortKey.DATE -> strings.sortDate
-                }}",
-                onClick = onSort,
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = onToggleMove)
-                    .padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(strings.moveMode, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        strings.moveModeHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                androidx.compose.material3.Switch(
-                    checked = deleteOriginals,
-                    onCheckedChange = { onToggleMove() },
+        val sortLabel = when (vm.sort) {
+            SortKey.NAME -> strings.sortName
+            SortKey.SIZE -> strings.sortSize
+            SortKey.DATE -> strings.sortDate
+        }
+        MenuGrid {
+            MenuGridRow {
+                MenuTile(
+                    text = strings.newFolder,
+                    painter = painterResource(R.drawable.ic_folder_add),
+                    modifier = Modifier.weight(1f),
+                    onClick = onNewFolder,
+                )
+                MenuTile(
+                    text = strings.selectMode,
+                    painter = painterResource(R.drawable.ic_checklist),
+                    modifier = Modifier.weight(1f),
+                    onClick = onSelect,
                 )
             }
+            MenuGridRow {
+                MenuTile(
+                    text = strings.receiveFile,
+                    painter = painterResource(R.drawable.ic_download),
+                    modifier = Modifier.weight(1f),
+                    onClick = onReceive,
+                )
+                MenuTile(
+                    text = strings.filters,
+                    subtitle = toFa(vm.kinds.size),
+                    painter = painterResource(R.drawable.ic_filter),
+                    selected = vm.kinds.isNotEmpty(),
+                    modifier = Modifier.weight(1f),
+                    onClick = onFilter,
+                )
+            }
+            MenuGridRow {
+                MenuTile(
+                    text = strings.sortBy,
+                    subtitle = sortLabel,
+                    painter = painterResource(R.drawable.ic_sort),
+                    modifier = Modifier.weight(1f),
+                    onClick = onSort,
+                )
+                Spacer(Modifier.weight(1f))
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(onClick = onToggleMove)
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(strings.moveMode, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    strings.moveModeHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            androidx.compose.material3.Switch(
+                checked = deleteOriginals,
+                onCheckedChange = { onToggleMove() },
+            )
         }
 
         TextButtonRow(text = strings.cancel, onClick = onDismiss)
@@ -1931,66 +2068,118 @@ private fun FileActionSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        MenuGrid {
             if (mediaIndex >= 0) {
-                SecondaryButton(
-                    text = strings.openFile,
-                    onClick = {
-                        onOpen(mediaIndex)
-                        onDismiss()
-                    },
-                )
-            }
-            SecondaryButton(
-                text = strings.detailTitle,
-                onClick = {
-                    onDetails()
-                    onDismiss()
-                },
-            )
-            SecondaryButton(
-                text = if (file.favorite) strings.favoriteRemove else strings.favoriteAdd,
-                onClick = {
-                    vm.toggleFavorite(file.id)
-                    onDismiss()
-                },
-            )
-            SecondaryButton(text = strings.rename, onClick = onRename)
-            SecondaryButton(text = strings.colorTag, onClick = onColor)
-            SecondaryButton(text = strings.selectMode, onClick = onSelect)
-            SecondaryButton(
-                text = strings.transfer,
-                onClick = {
-                    onTransfer()
-                    onDismiss()
-                },
-            )
-            if (file.deletedAt != null) {
-                SecondaryButton(
-                    text = strings.restore,
-                    onClick = {
-                        vm.restoreFile(file.id)
-                        onDismiss()
-                    },
-                )
-                PrimaryButton(
-                    text = strings.delete,
-                    danger = true,
-                    onClick = {
-                        vm.purgeFile(file.id)
-                        onDismiss()
-                    },
-                )
+                MenuGridRow {
+                    MenuTile(
+                        text = strings.openFile,
+                        icon = Icons.Filled.PlayArrow,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onOpen(mediaIndex)
+                            onDismiss()
+                        },
+                    )
+                    MenuTile(
+                        text = strings.detailTitle,
+                        icon = Icons.Filled.Info,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onDetails()
+                            onDismiss()
+                        },
+                    )
+                }
             } else {
-                PrimaryButton(
-                    text = strings.delete,
-                    danger = true,
+                MenuGridRow {
+                    MenuTile(
+                        text = strings.detailTitle,
+                        icon = Icons.Filled.Info,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            onDetails()
+                            onDismiss()
+                        },
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+            MenuGridRow {
+                MenuTile(
+                    text = if (file.favorite) strings.favoriteRemove else strings.favoriteAdd,
+                    icon = Icons.Filled.Favorite,
+                    selected = file.favorite,
+                    modifier = Modifier.weight(1f),
                     onClick = {
-                        vm.trashFile(file.id)
+                        vm.toggleFavorite(file.id)
                         onDismiss()
                     },
                 )
+                MenuTile(
+                    text = strings.rename,
+                    icon = Icons.Filled.Edit,
+                    modifier = Modifier.weight(1f),
+                    onClick = onRename,
+                )
             }
+            MenuGridRow {
+                MenuTile(
+                    text = strings.colorTag,
+                    painter = painterResource(R.drawable.ic_palette),
+                    modifier = Modifier.weight(1f),
+                    onClick = onColor,
+                )
+                MenuTile(
+                    text = strings.selectMode,
+                    painter = painterResource(R.drawable.ic_checklist),
+                    modifier = Modifier.weight(1f),
+                    onClick = onSelect,
+                )
+            }
+            MenuGridRow {
+                MenuTile(
+                    text = strings.transfer,
+                    icon = Icons.Filled.Share,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        onTransfer()
+                        onDismiss()
+                    },
+                )
+                if (file.deletedAt != null) {
+                    MenuTile(
+                        text = strings.restore,
+                        icon = Icons.Filled.Refresh,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            vm.restoreFile(file.id)
+                            onDismiss()
+                        },
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        if (file.deletedAt != null) {
+            PrimaryButton(
+                text = strings.delete,
+                danger = true,
+                onClick = {
+                    vm.purgeFile(file.id)
+                    onDismiss()
+                },
+            )
+        } else {
+            PrimaryButton(
+                text = strings.delete,
+                danger = true,
+                onClick = {
+                    vm.trashFile(file.id)
+                    onDismiss()
+                },
+            )
         }
 
         TextButtonRow(text = strings.cancel, onClick = onDismiss)
@@ -2111,13 +2300,30 @@ private fun FolderActionSheet(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton(text = strings.openFile, onClick = onOpen)
-            SecondaryButton(text = strings.rename, onClick = onRename)
-            if (folder.locked) {
-                SecondaryButton(text = strings.unlockFolder, onClick = onToggleLock)
-            } else {
-                PrimaryButton(text = strings.lockFolder, onClick = onToggleLock)
+        MenuGrid {
+            MenuGridRow {
+                MenuTile(
+                    text = strings.openFile,
+                    painter = painterResource(R.drawable.ic_folder),
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpen,
+                )
+                MenuTile(
+                    text = strings.rename,
+                    icon = Icons.Filled.Edit,
+                    modifier = Modifier.weight(1f),
+                    onClick = onRename,
+                )
+            }
+            MenuGridRow {
+                MenuTile(
+                    text = if (folder.locked) strings.unlockFolder else strings.lockFolder,
+                    icon = Icons.Filled.Lock,
+                    selected = folder.locked,
+                    modifier = Modifier.weight(1f),
+                    onClick = onToggleLock,
+                )
+                Spacer(Modifier.weight(1f))
             }
         }
         TextButtonRow(text = strings.cancel, onClick = onDismiss)
@@ -2134,12 +2340,11 @@ private fun BulkMoveSheet(
     ModalSheet(onDismiss = onDismiss) {
         SheetHandle()
         Text(strings.bulkMove, style = MaterialTheme.typography.headlineSmall)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SecondaryButton(text = strings.rootFolder, onClick = { onPick(null) })
-            folders.forEach { folder ->
-                SecondaryButton(text = folder.name, onClick = { onPick(folder.id) })
-            }
-        }
+        FolderPickerGrid(
+            folders = folders,
+            rootLabel = strings.rootFolder,
+            onPick = onPick,
+        )
         TextButtonRow(text = strings.cancel, onClick = onDismiss)
     }
 }
@@ -2153,18 +2358,22 @@ private fun BulkColorSheet(
     ModalSheet(onDismiss = onDismiss) {
         SheetHandle()
         Text(strings.bulkColor, style = MaterialTheme.typography.headlineSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            (0..7).forEach { index ->
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (index == 0) MaterialTheme.colorScheme.surfaceVariant else TAG_COLORS[index])
-                        .clickable { onPick(index) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (index == 0) Text("✕", style = MaterialTheme.typography.labelSmall)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..7).forEach { index ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (index == 0) MaterialTheme.colorScheme.surfaceVariant else TAG_COLORS[index],
+                            )
+                            .clickable { onPick(index) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (index == 0) Text("✕", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }

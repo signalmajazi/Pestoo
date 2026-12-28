@@ -30,11 +30,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ir.pestoo.myket.i18n.Fa
 import ir.pestoo.myket.i18n.Strings
@@ -266,6 +269,119 @@ fun ModalSheet(
             )
         }
     }
+}
+
+/**
+ * Compact menu tile: icon in a soft square above a single-line label.
+ * Used in the action sheets so the menu reads as a two-column grid instead of
+ * a wall of full-width buttons.
+ */
+@Composable
+fun MenuTile(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    painter: Painter? = null,
+    danger: Boolean = false,
+    selected: Boolean = false,
+    subtitle: String? = null,
+    onClick: () -> Unit,
+) {
+    val accent = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val outline = if (selected || danger) accent else MaterialTheme.colorScheme.outlineVariant
+    val container = if (selected || danger) accent.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface
+    val iconColor = if (selected || danger) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        shape = ButtonShape,
+        color = container,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
+            .height(104.dp)
+            .border(1.dp, outline, ButtonShape)
+            .clip(ButtonShape)
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(iconColor.copy(alpha = 0.12f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    painter != null -> Icon(
+                        painter = painter,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    icon != null -> Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = if (subtitle == null) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Two-column grid of [MenuTile]s. Pass items in reading order; the grid lays
+ * them out in rows so RTL mirrors them naturally.
+ */
+@Composable
+fun MenuGrid(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
+}
+
+@Composable
+fun MenuGridRow(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+        content = content,
+    )
 }
 
 @Composable

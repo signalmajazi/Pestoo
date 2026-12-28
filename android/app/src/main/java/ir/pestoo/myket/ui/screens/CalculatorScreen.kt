@@ -119,7 +119,7 @@ fun CalculatorScreen(
             }
             "=" -> {
                 // Secret path: the displayed value is exactly the disguise code.
-                if (secretCode.isNotEmpty() && display == secretCode) {
+                if (secretCode.isNotEmpty() && ir.pestoo.myket.data.normalizeDigitsToAscii(display) == ir.pestoo.myket.data.normalizeDigitsToAscii(secretCode)) {
                     onReveal()
                     return
                 }

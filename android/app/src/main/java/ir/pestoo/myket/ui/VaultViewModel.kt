@@ -21,6 +21,7 @@ import ir.pestoo.myket.data.SortKey
 import ir.pestoo.myket.data.VaultFile
 import ir.pestoo.myket.data.VaultFolder
 import ir.pestoo.myket.data.VaultRepository
+import ir.pestoo.myket.data.normalizeDigitsToAscii
 import ir.pestoo.myket.data.BackupPackage
 import ir.pestoo.myket.data.exportBackup
 import ir.pestoo.myket.data.restoreBackup
@@ -44,6 +45,25 @@ sealed interface Stage {
     data object Vault : Stage
     data object Settings : Stage
 }
+
+/** Sub-page of the settings tab; kept in the view model so it survives a lock. */
+enum class SettingsPanel { MAIN, PRIVACY, ABOUT }
+
+/**
+ * Where the user was when the app was sent to the background. Restored after
+ * the next successful unlock so the same screen comes back, not the root list.
+ */
+private data class RestoreSnapshot(
+    val stage: Stage,
+    val folderId: String?,
+    val search: String,
+    val kinds: Set<FileKind>,
+    val scope: Scope,
+    val sort: SortKey,
+    val favoritesOnly: Boolean,
+    val settingsPanel: SettingsPanel,
+    val gridMode: Boolean,
+)
 
 /**
  * Single source of truth for the UI.
@@ -85,6 +105,14 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     var favoritesOnly by mutableStateOf(false)
+        private set
+
+    /** Grid or list layout of the vault; restored after a background lock. */
+    var gridMode by mutableStateOf(true)
+        private set
+
+    /** Current sub-page of Settings; restored after a background lock. */
+    var settingsPanel by mutableStateOf(SettingsPanel.MAIN)
         private set
 
     var busy by mutableStateOf(false)
@@ -146,6 +174,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private var backgroundedAt: Long? = null
 
+    /** Saved position, consumed once by the next successful unlock. */
+    private var restoreSnapshot: RestoreSnapshot? = null
+
     /**
      * True while we have deliberately handed control to another app (file
      * picker, share sheet, viewer). Returning from that must not lock, or the
@@ -203,8 +234,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             lockMethod = prefs.lockMethod
             biometricEnabled = prefs.biometricEnabled && biometric.isAvailable()
             disguiseType = prefs.disguiseType
-            disguiseEnabled = prefs.disguiseEnabled && prefs.disguiseCode.length >= 4
-            disguiseCode = prefs.disguiseCode
+            // Older installs may have saved Persian digits; normalise on read.
+            disguiseCode = normalizeDigitsToAscii(prefs.disguiseCode)
+            disguiseEnabled = prefs.disguiseEnabled && disguiseCode.length >= 4
             autoLockDelay = prefs.autoLockDelay
             shareTargetEnabled = prefs.shareTargetEnabled
             runCatching { ShareTargets.apply(application, shareTargetEnabled) }
@@ -304,7 +336,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { repository.unlock(passcode) }
                 failedAttempts = emptyList()
                 refresh()
-                stage = Stage.Vault
+                finishUnlock()
             } catch (error: Exception) {
                 unlockError = error.message
                 failedAttempts = prefs.recordFailedAttempt()
@@ -322,7 +354,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { repository.unlockWithRecovery(code) }
                 failedAttempts = emptyList()
                 refresh()
-                stage = Stage.Vault
+                finishUnlock()
             } catch (error: Exception) {
                 unlockError = error.message
                 failedAttempts = prefs.recordFailedAttempt()
@@ -339,7 +371,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 withContext(Dispatchers.IO) { repository.unlockWithRawKey(key) }
                 refresh()
-                stage = Stage.Vault
+                finishUnlock()
             } catch (_: Exception) {
                 // The stored blob no longer opens the vault: the phone's
                 // fingerprints changed or the keystore key was invalidated.
@@ -376,8 +408,32 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun biometricEnrolled(): Boolean = biometric.isEnrolled()
 
-    fun lock() {
+    /**
+     * Locks the vault.
+     *
+     * [restoreOnUnlock] is set when the lock is caused by leaving the app
+     * (background, screen off): the current folder, search, filters, sort and
+     * screen are remembered and put back after the next unlock. Manual locks
+     * (lock button, exit) start fresh at the vault root.
+     */
+    fun lock(restoreOnUnlock: Boolean = false) {
         rotateDisguiseIfNeeded()
+        val snapshot = if (restoreOnUnlock && (stage == Stage.Vault || stage == Stage.Settings)) {
+            RestoreSnapshot(
+                stage = stage,
+                folderId = currentFolderId,
+                search = search,
+                kinds = kinds,
+                scope = scope,
+                sort = sort,
+                favoritesOnly = favoritesOnly,
+                settingsPanel = settingsPanel,
+                gridMode = gridMode,
+            )
+        } else {
+            null
+        }
+        if (!restoreOnUnlock) restoreSnapshot = null
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repository.lock() }
             files = emptyList()
@@ -387,13 +443,58 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             scope = Scope.ACTIVE
             currentFolderId = null
             lockedFolderId = null
+            restoreSnapshot = snapshot
             lockGeneration += 1
+            // Coming back from the background with fingerprint enabled goes
+            // straight to the lock screen so the prompt opens without a tap,
+            // even when a disguise cover is active.
+            val promptFingerprint = snapshot != null &&
+                biometricEnabled && biometric.isEnrolled()
             stage = when {
+                promptFingerprint -> Stage.Locked
                 disguiseEnabled && disguiseType == DisguiseType.HIDDEN -> Stage.Locked
                 disguiseEnabled -> Stage.Disguise
                 else -> Stage.Locked
             }
         }
+    }
+
+    /** After a successful unlock: put back the saved position, or open root. */
+    private fun finishUnlock() {
+        val snapshot = restoreSnapshot
+        restoreSnapshot = null
+        if (snapshot == null) {
+            settingsPanel = SettingsPanel.MAIN
+            stage = Stage.Vault
+            return
+        }
+        // A folder locked before the vault locked must not be re-entered
+        // without the folder passcode; fall back to its nearest open parent.
+        var folder: VaultFolder? = snapshot.folderId?.let { id ->
+            folders.firstOrNull { it.id == id }
+        }
+        while (folder != null && folder.locked) {
+            val parentId: String? = folder.parentId
+            folder = parentId?.let { id -> folders.firstOrNull { it.id == id } }
+        }
+        currentFolderId = folder?.id
+        search = snapshot.search
+        kinds = snapshot.kinds
+        scope = snapshot.scope
+        if (scope == Scope.TRASH) currentFolderId = null
+        sort = snapshot.sort
+        favoritesOnly = snapshot.favoritesOnly
+        settingsPanel = snapshot.settingsPanel
+        gridMode = snapshot.gridMode
+        stage = snapshot.stage
+    }
+
+    fun toggleGridMode() {
+        gridMode = !gridMode
+    }
+
+    fun openSettingsPanel(panel: SettingsPanel) {
+        settingsPanel = panel
     }
 
     /**
@@ -436,13 +537,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (externalIntentInProgress) return
         if (stage != Stage.Vault && stage != Stage.Settings) return
         if (System.currentTimeMillis() - hiddenAt >= autoLockDelay.millis) {
-            lock()
+            lock(restoreOnUnlock = true)
         }
     }
 
     /** Immediate lock, used when the screen turns off or the task is removed. */
     fun lockNow() {
-        if (stage == Stage.Vault || stage == Stage.Settings) lock()
+        if (stage == Stage.Vault || stage == Stage.Settings) lock(restoreOnUnlock = true)
     }
 
     fun updateAutoLockDelay(delay: AutoLockDelay) {
@@ -525,10 +626,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------------------------------------------------------- setup
 
     fun setDisguise(type: DisguiseType, enabled: Boolean, code: String) {
-        val valid = code.length >= 4 && code.all(Char::isDigit)
+        // Persian and Arabic digits are accepted and stored as ASCII, so the
+        // keypad comparison always matches.
+        val normalized = normalizeDigitsToAscii(code)
+        val valid = normalized.length >= 4 && normalized.all(Char::isDigit)
         disguiseType = type
         disguiseEnabled = enabled && valid
-        disguiseCode = if (valid) code else ""
+        disguiseCode = if (valid) normalized else ""
         prefs.disguiseType = type
         prefs.disguiseEnabled = disguiseEnabled
         prefs.disguiseCode = disguiseCode
@@ -1039,10 +1143,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openSettings() {
+        settingsPanel = SettingsPanel.MAIN
         stage = Stage.Settings
     }
 
     fun closeSettings() {
+        settingsPanel = SettingsPanel.MAIN
         stage = Stage.Vault
     }
 

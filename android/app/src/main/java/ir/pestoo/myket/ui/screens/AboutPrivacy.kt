@@ -96,10 +96,6 @@ fun AboutScreen(onBack: () -> Unit) {
 
             SectionCard {
                 InfoRow(strings.version, BuildConfig.VERSION_NAME)
-                InfoRow(strings.buildLabel, BuildConfig.VERSION_CODE.toString())
-                if (BuildConfig.STORE == "myket") {
-                    InfoRow(strings.aboutContact, "Myket")
-                }
             }
 
             Text(
@@ -131,18 +127,22 @@ fun AboutScreen(onBack: () -> Unit) {
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(strings.aboutDev, style = MaterialTheme.typography.bodySmall)
                     Text(
-                        strings.appName,
+                        strings.aboutDevCredit,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
                         strings.aboutCopyright,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -165,10 +165,6 @@ fun AboutScreen(onBack: () -> Unit) {
             PrimaryButton(
                 text = strings.supportEmail,
                 onClick = { openEmail(context, strings.appName) },
-            )
-            SecondaryButton(
-                text = strings.supportChannel,
-                onClick = { openEitaa(context) },
             )
 
             Text(
@@ -217,10 +213,6 @@ fun PrivacyScreen(onBack: () -> Unit) {
                 text = strings.supportEmail,
                 onClick = { openEmail(context, strings.appName) },
             )
-            SecondaryButton(
-                text = strings.supportChannel,
-                onClick = { openEitaa(context) },
-            )
 
             Text(
                 strings.privacyUpdated,
@@ -253,23 +245,6 @@ private fun openEmail(context: android.content.Context, appName: String) {
         }
 }
 
-/** Opens the support channel in Eitaa, falling back to the browser. */
-private fun openEitaa(context: android.content.Context) {
-    val url = EITAA_URL
-    val inApp = android.content.Intent(
-        android.content.Intent.ACTION_VIEW,
-        android.net.Uri.parse(url),
-    ).apply {
-        setPackage("ir.eitaa.messenger")
-    }
-    val fallback = android.content.Intent(
-        android.content.Intent.ACTION_VIEW,
-        android.net.Uri.parse(url),
-    )
-    runCatching { context.startActivity(inApp) }
-        .recoverCatching { context.startActivity(fallback) }
-}
-
 @Composable
 private fun PrivacySection(title: String, body: String) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -287,4 +262,3 @@ private fun PrivacySection(title: String, body: String) {
 }
 
 private const val SUPPORT_EMAIL = "mihanp20@gmail.com"
-private const val EITAA_URL = "https://eitaa.com/majaziwc"

@@ -227,18 +227,27 @@ fun DialerScreen(secretCode: String, onReveal: () -> Unit) {
             listOf("7", "8", "9"),
             listOf("*", "0", "#"),
         )
-        keys.forEach { line ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                line.forEach { key ->
-                    DialKey(label = key) {
-                        if (number.length < 20) number += key
+        // Fixed left-to-right dial pad: the app is RTL, so without this the
+        // rows came out mirrored (3 2 1).
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides
+                androidx.compose.ui.unit.LayoutDirection.Ltr,
+        ) {
+            Column {
+                keys.forEach { line ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        line.forEach { key ->
+                            DialKey(label = key) {
+                                if (number.length < 20) number += key
+                            }
+                        }
                     }
+                    Spacer(Modifier.height(6.dp))
                 }
             }
-            Spacer(Modifier.height(6.dp))
         }
 
         Spacer(Modifier.height(10.dp))
@@ -481,7 +490,7 @@ fun ScientificCalculatorScreen(secretCode: String, onReveal: () -> Unit) {
 
     // Typing the secret code and evaluating it is the way to the lock screen.
     LaunchedEffect(justEvaluated) {
-        if (justEvaluated && display == secretCode) onReveal()
+        if (justEvaluated && ir.pestoo.myket.data.normalizeDigitsToAscii(display) == ir.pestoo.myket.data.normalizeDigitsToAscii(secretCode)) onReveal()
     }
 }
 

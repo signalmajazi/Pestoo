@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.hypot
 
@@ -151,6 +154,9 @@ fun PinPad(
     onBackspace: () -> Unit,
 ) {
     val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9")
+    // A keypad is a fixed left-to-right layout: in Persian the app is RTL, so
+    // without this the rows came out mirrored (3 2 1) and the zero row flipped.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -174,6 +180,7 @@ fun PinPad(
             KeyButton(text = "⌫", onClick = onBackspace, modifier = Modifier.weight(1f))
         }
     }
+    }
 }
 
 @Composable
@@ -187,7 +194,10 @@ private fun KeyButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = MaterialTheme.typography.headlineSmall)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.headlineSmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+        )
     }
 }
 
